@@ -29,6 +29,9 @@ impl Engine {
         // /tmp is a link on macOS; the shell names the folder it leads to.
         let home = home.canonicalize().unwrap();
         std::fs::write(home.join(dotfile), "export LATTY_TEST=own\n").unwrap();
+        // Ubuntu's zsh runs compinit for everyone, which stops to ask a question
+        // where a completion folder is writable by all, as on GitHub's runners.
+        std::fs::write(home.join(".zshenv"), "skip_global_compinit=1\n").unwrap();
         let integration = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../integration");
         let mut child = Command::new(env!("CARGO_BIN_EXE_latty-engine"))
             .arg("--integration")
