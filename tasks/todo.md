@@ -18,8 +18,9 @@
 
 ## 3. Drawing
 
-- [ ] A native cell grid in mirin (public API: needs the owner's sign-off). One React view per
-      span puts the Metal host at a full core at 1500×900, and leaves gaps in box-drawing lines
+- [x] A native cell grid in mirin: `<TextGrid>` (Netko-Labs/mirin#112). Draw one `<View>` holding one
+      `<TextGrid>` per row, so a changed row repaints alone; 172×43 cells at 60 Hz is a third of a core
+- [ ] Draw the terminal's rows with it
 
 ## 4. Features libghostty-vt already has the API for
 
