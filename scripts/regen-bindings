@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Regenerates ffi_generated.rs from the headers `bun run libghostty` built.
+# Run it when libghostty.json's version changes, and review the diff.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+system=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m)
+target=${arch/arm64/aarch64}-${system/darwin/macos}
+out=$root/crates/latty-engine/src/ghostty/ffi_generated.rs
+bindgen "$root/.deps/libghostty-vt/$target/include/ghostty/vt.h" \
+  --allowlist-function 'ghostty_.*' --allowlist-type 'Ghostty.*' --allowlist-var 'GHOSTTY_.*' \
+  --no-layout-tests --no-doc-comments --default-enum-style consts \
+  -o "$out" -- -I"$root/.deps/libghostty-vt/$target/include"
+rustfmt --edition 2024 "$out"
