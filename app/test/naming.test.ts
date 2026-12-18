@@ -158,3 +158,11 @@ test("the screen store tells a tab's listeners only about that tab, and only abo
   store.delete(1);
   expect(store.get(1)).toBe(EMPTY_SCREEN);
 });
+
+test('untrusted control characters stay out of tab headings and the folder itself is unchanged', () => {
+  const path = '/tmp/demo\u202eabc';
+  const naming = after({ t: 'cwd', host: '', path });
+  expect(tabName(naming, HOME)).toBe('demo abc');
+  expect(localFolder(naming.folder, 'local')).toBe(path);
+  expect(commandName('build\u0007\u202c\n release')).toBe('build release');
+});

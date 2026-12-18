@@ -7,14 +7,24 @@
  * one leaves the tab saying so until Return starts another (`restart`).
  */
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { Clipboard } from '../platform/index.ts';
+import { atPrompt, commandResult, report } from './activity.ts';
 import { type Engine, type EngineInput, integrationDir, startEngine } from './engine.ts';
 import { renamed } from './naming.ts';
 import type { TerminalPalette } from './palette.ts';
 import { applyFrame, type EngineMessage } from './screen.ts';
 import { ScreenStore } from './store.ts';
-import { activeTab, addTab, closeTab, newTab, ring, type Tabs, updateTab } from './tabs.ts';
+import {
+  activeTab,
+  addTab,
+  closeTab,
+  newTab,
+  ring,
+  type Tabs,
+  updateTab,
+  withActivity,
+} from './tabs.ts';
 
 export interface Sessions {
   store: ScreenStore;
@@ -55,7 +65,7 @@ const colorsMessage = (palette: TerminalPalette): EngineInput => ({
 
 export function useSessions(options: SessionsOptions): Sessions {
   const engines = useRef(new Map<number, Engine>());
-  const store = useRef(new ScreenStore());
+  const [store] = useState(() => new ScreenStore());
   const nextId = useRef(1);
   const size = useRef<{ cols: number; rows: number; cw: number; ch: number } | null>(null);
   const latest = useRef(options);
@@ -64,7 +74,7 @@ export function useSessions(options: SessionsOptions): Sessions {
   const close = (id: number): void => {
     engines.current.get(id)?.stop();
     engines.current.delete(id);
-    store.current.delete(id);
+    store.delete(id);
     latest.current.setTabs((tabs) => closeTab(tabs, id));
   };
 
@@ -72,16 +82,45 @@ export function useSessions(options: SessionsOptions): Sessions {
     const { setTabs, clipboard } = latest.current;
     switch (message.t) {
       case 'frame':
-        store.current.update(id, (screen) => applyFrame(screen, message.frame));
+        store.update(id, (screen) => applyFrame(screen, message.frame));
         return;
       case 'title':
       case 'cwd':
       case 'prompt':
-      case 'command':
+      case 'command': {
+        const started = message.t === 'command' ? performance.now() : null;
         setTabs((tabs) =>
-          updateTab(tabs, id, (tab) => ({ ...tab, naming: renamed(tab.naming, message) })),
+          updateTab(tabs, id, (tab) => {
+            const naming = renamed(tab.naming, message);
+            const current =
+              message.t === 'prompt' ? withActivity(tabs, tab, atPrompt(tab.activity)) : tab;
+            const startedAt =
+              message.t === 'command' || message.t === 'prompt' ? started : tab.startedAt;
+            return naming === tab.naming && tab.startedAt === startedAt
+              ? current
+              : { ...current, naming, startedAt };
+          }),
         );
         return;
+      }
+      case 'status':
+      case 'progress':
+      case 'notice':
+        setTabs((tabs) =>
+          updateTab(tabs, id, (tab) => withActivity(tabs, tab, report(tab.activity, message))),
+        );
+        return;
+      case 'done': {
+        const ended = performance.now();
+        setTabs((tabs) =>
+          updateTab(tabs, id, (tab) => {
+            if (tab.startedAt === null) return tab;
+            const records = commandResult(tab.activity, message.code, ended - tab.startedAt);
+            return { ...withActivity(tabs, tab, records), startedAt: null };
+          }),
+        );
+        return;
+      }
       case 'bell':
         if (activeTab(latest.current.tabs())?.id === id) latest.current.onFrontBell();
         else setTabs((tabs) => ring(tabs, id));
@@ -94,9 +133,15 @@ export function useSessions(options: SessionsOptions): Sessions {
         return;
       case 'gone':
         engines.current.delete(id);
-        setTabs((tabs) => updateTab(tabs, id, (tab) => ({ ...tab, lost: true })));
+        setTabs((tabs) =>
+          updateTab(tabs, id, (tab) => ({
+            ...withActivity(tabs, tab, atPrompt(tab.activity)),
+            lost: true,
+            startedAt: null,
+          })),
+        );
         return;
-      case 'done':
+      case 'found':
       case 'running':
         return;
     }
@@ -110,11 +155,19 @@ export function useSessions(options: SessionsOptions): Sessions {
     const at = size.current;
     if (!at) return false;
     const { binary, palette } = latest.current;
-    const engine = startEngine(binary, at, (message) => hear(id, message), {
-      cwd: folder,
-      integration: integrationDir(),
-      command,
-    });
+    const engine = startEngine(
+      binary,
+      at,
+      (message) => {
+        // A closed or restarted tab may still have bytes queued on the old pipe.
+        if (engines.current.get(id) === engine) hear(id, message);
+      },
+      {
+        cwd: folder,
+        integration: integrationDir(),
+        command,
+      },
+    );
     engine.send(colorsMessage(palette()));
     engine.send({ t: 'resize', cols: at.cols, rows: at.rows, cw: at.cw, ch: at.ch });
     engines.current.set(id, engine);
@@ -122,7 +175,7 @@ export function useSessions(options: SessionsOptions): Sessions {
   };
 
   return {
-    store: store.current,
+    store,
     size,
     engine: (id) => engines.current.get(id),
     engines: () => [...engines.current.values()],
@@ -134,7 +187,9 @@ export function useSessions(options: SessionsOptions): Sessions {
     },
     restart(id, folder) {
       if (engines.current.has(id) || !launch(id, folder)) return;
-      latest.current.setTabs((tabs) => updateTab(tabs, id, (tab) => ({ ...tab, lost: false })));
+      latest.current.setTabs((tabs) =>
+        updateTab(tabs, id, (tab) => ({ ...newTab(id), naming: tab.naming })),
+      );
     },
     close,
     broadcast(input) {

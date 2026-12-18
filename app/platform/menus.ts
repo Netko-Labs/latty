@@ -75,7 +75,7 @@ export function chordRow(
 /**
  * Shows `menus` where the platform has a menu bar and gives back the window's
  * own key handler: true when the key was a row's chord, chosen or not.
- * On Dashi the shell matches the chords itself.
+ * Match keys that reach Latty even on a Dashi session without a global menu.
  */
 export function useAppMenus(
   menus: readonly MenuSpec[],
@@ -102,7 +102,7 @@ export function useAppMenus(
     [host],
   );
   return (key) => {
-    if (!host || host.flavor === 'dashi') return false;
+    if (!host) return false;
     const row = chordRow(latest.current.menus, key);
     if (row?.enabled) latest.current.onSelect(row.id);
     return row !== undefined;

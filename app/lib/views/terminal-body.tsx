@@ -23,7 +23,7 @@ export interface TerminalBodyProps {
   grid: GridSize;
   palette: TerminalPalette;
   bells: number;
-  /** Bumped when a sheet goes: the grid is mounted again and takes the keyboard. */
+  /** A fresh keyboard target restores input without remounting the rows. */
   gridFocus: number;
   fontSize: number;
   onKeyDown(key: KeyDownInfo): void;
@@ -48,7 +48,8 @@ export function TerminalBody({
     <>
       {front && grid.cell ? (
         <Grid
-          key={`grid:${gridFocus}:${front.id}`}
+          key={front.id}
+          gridFocus={gridFocus}
           store={store}
           id={front.id}
           cell={grid.cell}
@@ -56,6 +57,7 @@ export function TerminalBody({
           bells={bells}
           lost={front.lost}
           onKeyDown={onKeyDown}
+          onMouse={send}
           onSelect={(phase, x, y, clicks) => send({ t: 'select', phase, x, y, clicks })}
           // A wheel's notch is a whole line: three, as everywhere; a touchpad's fractions go as they come.
           onWheel={(dy) => send({ t: 'scroll', lines: Number.isInteger(dy) ? dy * 3 : dy })}

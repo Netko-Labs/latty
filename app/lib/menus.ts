@@ -19,6 +19,10 @@ export interface TerminalMenuContext {
   canShrink: boolean;
   actions: {
     copy(): void;
+    copyOutput(): void;
+    find(): void;
+    activity(): void;
+    jumpUnread(): void;
     paste(): void;
     selectAll(): void;
     clear(): void;
@@ -90,7 +94,9 @@ export function terminalMenus(
       title: 'Edit',
       items: [
         row('copy', 'Copy', context.canCopy),
+        row('copy-output', 'Copy Last Output'),
         row('paste', 'Paste'),
+        row('find', 'Find in Terminal…'),
         SEPARATOR,
         row('select-all', 'Select All'),
         row('clear', 'Clear Scrollback'),
@@ -103,6 +109,9 @@ export function terminalMenus(
         row('bigger', 'Bigger', context.canGrow),
         row('smaller', 'Smaller', context.canShrink),
         row('actual-size', 'Actual Size'),
+        SEPARATOR,
+        row('activity', 'Show Activity'),
+        row('jump-unread', 'Go to Latest Unread', several),
         SEPARATOR,
         row('previous-prompt', 'Previous Prompt'),
         row('next-prompt', 'Next Prompt'),
@@ -120,6 +129,10 @@ export function terminalMenus(
     'close-tab': context.actions.closeTab,
     'close-window': context.actions.closeWindow,
     copy: context.actions.copy,
+    'copy-output': context.actions.copyOutput,
+    find: context.actions.find,
+    activity: context.actions.activity,
+    'jump-unread': context.actions.jumpUnread,
     paste: context.actions.paste,
     'select-all': context.actions.selectAll,
     clear: context.actions.clear,

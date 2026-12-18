@@ -5,8 +5,9 @@ A terminal for macOS and Linux. Latte + tty. MIT.
 It started as [Dashi](https://github.com/Netko-Labs/dashiOS)'s Terminal and will ship as it there.
 Home: [latty.netko.dev](https://latty.netko.dev) (not up yet).
 
-**Status:** it opens on macOS and runs your shell: tabs, the native menu, copy and paste. Linux is
-written and not yet tried. The plan is [tasks/todo.md](tasks/todo.md).
+Latty runs a shell in each tab. It can search scrollback, copy the last command’s output
+and take you to an agent waiting in another tab. The macOS build has been tested with a
+native window and a real PTY. Linux still needs a desktop pass. See [the roadmap](tasks/todo.md).
 
 ## How it fits together
 
@@ -19,12 +20,20 @@ flowchart LR
 
 The app never sees libghostty, only [the protocol](docs/protocol.md), so the engine under it can change.
 
+Each session owns a small [Mirin store](../mirin/docs/metal/store.html). Cursor, geometry and
+line updates are independent. Hidden tabs keep the shell and activity live while
+suspending screen frames. A host that advertises `textGrid` gets one grid per row. Older
+hosts get individual styled views. See the [replay instructions](docs/performance.md) and
+[interactive study](../mirin/docs/metal/latty.html) in the sibling Mirin checkout.
+
 ## Build
 
 Needs Bun and Rust. Zig is fetched, pinned, into `.deps/`. The app draws through
 [mirin](https://github.com/Netko-Labs/mirin) with [Dashi](https://github.com/Netko-Labs/dashiOS)'s
 components, both from checkouts beside this one (`../mirin` on `.mirin-branch`, `../dashiOS` on
-`.dashi-branch`). `bun install` copies them: run it again after they change.
+`.dashi-branch`). This version needs a Mirin checkout that exports
+`@mirinjs/metal/store`. Run `bun install` to refresh the local package copies after either
+checkout changes.
 
 ```sh
 bun install
@@ -38,6 +47,24 @@ bun run check
 `bun start -- -e htop` runs a command in place of the shell. `LATTY_ENGINE` and `LATTY_METAL_HOST`
 name other builds; `LATTY_INTEGRATION=0` starts shells without the shell integration.
 
+## Using the terminal
+
+**Find** searches the screen and history. Enter or ↑ moves to an older match, ↓ to a newer
+one. Escape closes the search. **Copy last output** uses shell integration marks and leaves
+a manual selection alone. If the program asks for the mouse, Shift-drag still selects text.
+
+**Activity** shows running shell commands, bells, progress, messages and program requests.
+A failed command or a successful one lasting at least five seconds leaves a result.
+Choose a row to visit its tab. You answer a request in the original program. **Mark read**
+clears unread markers and finished notices while leaving pending requests visible.
+The [engine protocol](docs/protocol.md) describes
+OSC 7501, 9;4, 9 and 777 support.
+
+Try [the example program](scripts/demo/activity.ts) inside a Latty shell. From this checkout,
+run `bun scripts/demo/activity.ts` and open another tab. Go to **Activity** when the review
+question arrives, select the original tab, then type `y` and press Return there. The build
+is simulated. It requires no agent account or network access.
+
 ## Keys
 
 | | macOS, Dashi | Linux |
@@ -45,6 +72,10 @@ name other builds; `LATTY_INTEGRATION=0` starts shells without the shell integra
 | New tab, new window | ⌘T, ⌘N | Ctrl+Shift+T, Ctrl+Shift+N |
 | Close tab, close window | ⌘W, ⇧⌘W | Ctrl+Shift+W, Ctrl+Shift+Q |
 | Copy, paste, select all | ⌘C, ⌘V, ⌘A | Ctrl+Shift+C, V, A |
+| Find | ⌘F | Ctrl+Shift+F |
+| Activity | ⇧⌘I | Ctrl+Shift+I |
+| Jump to latest unread | ⇧⌘U | Ctrl+Shift+U |
+| Copy last output | ⇧⌘C | Ctrl+Shift+O |
 | Clear scrollback | ⌘K | Ctrl+Shift+K |
 | Bigger, smaller, actual size | ⌘=, ⌘-, ⌘0 | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Previous, next prompt | ⌘↑, ⌘↓ | Ctrl+Shift+↑, Ctrl+Shift+↓ |

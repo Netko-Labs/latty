@@ -22,7 +22,7 @@ export function Marks({
   hover,
   onMark,
 }: {
-  screen: Screen;
+  screen: Pick<Screen, 'marks'>;
   cell: Cell;
   failed: string;
   hover: string;

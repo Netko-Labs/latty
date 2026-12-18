@@ -6,6 +6,7 @@ import type { ReactElement } from 'react';
 import { hostClipboard } from './clipboard.ts';
 import { closeRequests } from './close.ts';
 import { flavor } from './flavor.ts';
+import { GridSupport, gridSupport } from './grid.tsx';
 import { hostAppearance } from './lib/appearance.ts';
 import { MenuHostContext } from './menus.ts';
 import type { AppOptions, AppWindow } from './types.ts';
@@ -70,9 +71,12 @@ export function runApp(
       askToClose();
     },
   };
+  const support = gridSupport(host);
   const root = render(
     <TextSelectionLook>
-      <MenuHostContext.Provider value={menus}>{content(window)}</MenuHostContext.Provider>
+      <GridSupport support={support}>
+        <MenuHostContext.Provider value={menus}>{content(window)}</MenuHostContext.Provider>
+      </GridSupport>
     </TextSelectionLook>,
     host,
   );

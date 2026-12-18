@@ -31,7 +31,7 @@ export function titleCenter({
       tabs={tabs.list.map((tab, index) => ({
         id: tab.id,
         name: names[index] ?? 'Latty',
-        rang: tab.rang,
+        rang: tab.unread > 0,
       }))}
       active={tabs.active}
       onSelect={onSelect}

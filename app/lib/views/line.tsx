@@ -9,10 +9,10 @@
  */
 
 import { ON_COLOUR, OPACITY, toneOf, WEIGHT } from '@dashi/ui';
-import { Text, View } from '@mirinjs/metal';
+import { Text, TextGrid, type TextGridSpan, View } from '@mirinjs/metal';
 import { memo } from 'react';
 import { legibleOn, type TerminalPalette } from '../palette.ts';
-import type { Span } from '../screen.ts';
+import { type Span, singleCluster } from '../screen.ts';
 
 export const FONT_SIZE = 13;
 export const LINE_HEIGHT = 18;
@@ -93,30 +93,61 @@ export interface Cell {
   fontSize: number;
 }
 
+/** Both renderers share selection, inverse colours, and the contrast rule for custom backgrounds. */
+export function gridSpan(span: Span, look: Look): TextGridSpan {
+  const background = span.sel
+    ? look.selection
+    : span.bg
+      ? color(span.bg, look, look.ground)
+      : undefined;
+  const ink =
+    span.sel && look.selectionInk !== null ? look.selectionInk : color(span.fg, look, look.ink);
+  const foreground = background !== undefined && !span.sel ? legibleOn(ink, background) : ink;
+  const value: TextGridSpan = { x: span.x, width: span.w, text: span.s };
+  if (foreground !== look.ink) value.color = foreground;
+  if (background) value.backgroundColor = background;
+  if (span.b) value.bold = true;
+  if (span.i) value.italic = true;
+  if (span.u) value.underline = span.underline ?? 'single';
+  if (span.st) value.lineThrough = true;
+  if (span.dim) value.opacity = OPACITY.faint;
+  return value;
+}
+
 export const Line = memo(function Line({
   spans,
+  columns,
+  native,
   look,
   cell,
 }: {
   spans: Span[];
+  native: boolean;
+  columns: number;
   look: Look;
   cell: Cell;
 }) {
+  if (native) {
+    // One stable view per row gives Sumi a retention boundary.
+    return (
+      <View style={{ height: cell.height, flexShrink: 0 }}>
+        <TextGrid
+          columns={columns}
+          cellWidth={cell.width}
+          cellHeight={cell.height}
+          fontSize={cell.fontSize}
+          color={look.ink}
+          lines={[spans.map((span) => gridSpan(span, look))]}
+        />
+      </View>
+    );
+  }
   return (
     <View style={{ height: cell.height, flexShrink: 0, position: 'relative' }}>
       {spans.map((span) => {
-        const background = span.sel
-          ? look.selection
-          : span.bg
-            ? color(span.bg, look, look.ground)
-            : undefined;
-        const ink =
-          span.sel && look.selectionInk !== null
-            ? look.selectionInk
-            : color(span.fg, look, look.ink);
-        // A program's words on a background of its own hold 4.5:1 (legibleOn); the selection's are the theme's.
+        const { color: ink, backgroundColor: background } = gridSpan(span, look);
         // A lone character (wide, or from another face) sits centered in its cells; a run starts at its first.
-        const lone = Array.from(span.s).length === 1;
+        const lone = span.w === 1 || (span.w === 2 && singleCluster(span.s));
         return (
           <View
             key={span.x}
@@ -145,7 +176,7 @@ export const Line = memo(function Line({
                   fontFamily: 'monospace',
                   fontSize: cell.fontSize,
                   lineHeight: cell.height,
-                  color: background !== undefined && !span.sel ? legibleOn(ink, background) : ink,
+                  color: ink ?? look.ink,
                   fontWeight: span.b ? WEIGHT.bold : WEIGHT.regular,
                   fontStyle: span.i ? 'italic' : 'normal',
                   textDecorationLine: span.u ? 'underline' : span.st ? 'line-through' : 'none',

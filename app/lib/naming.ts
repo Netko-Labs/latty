@@ -6,6 +6,8 @@
  * name a program set, else "Terminal". Pure; the view keeps what it hears.
  */
 
+import { plain } from './activity.ts';
+
 export interface Naming {
   /** What the program last set (OSC 0/2); "" when nothing has. */
   title: string;
@@ -27,12 +29,12 @@ export function folderName(path: string, home: string | undefined): string {
   const trimmed = path.length > 1 ? path.replace(/\/+$/, '') : path;
   if (home && trimmed === home.replace(/\/+$/, '')) return '~';
   if (trimmed === '/' || trimmed === '') return '/';
-  return trimmed.slice(trimmed.lastIndexOf('/') + 1);
+  return plain(trimmed.slice(trimmed.lastIndexOf('/') + 1)) || 'Latty';
 }
 
 /** A command line as a tab says it: on one line, cut when long. */
 export function commandName(command: string): string {
-  const line = command.replace(/\s+/g, ' ').trim();
+  const line = plain(command).replace(/\s+/g, ' ').trim();
   return line.length > COMMAND_CHARS ? `${line.slice(0, COMMAND_CHARS - 1)}…` : line;
 }
 

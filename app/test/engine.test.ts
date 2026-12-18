@@ -17,6 +17,10 @@ for await (const line of console) {
   if (input.t === "paste") {
     if (input.text === "mute") mute = true;
     else answer = input.text === "" ? null : input.text;
+  } else if (input.t === "find" && !mute) {
+    if (input.needle === 'first') continue;
+    console.log(JSON.stringify({ t: 'found', request: input.request - 1, selected: 4, total: 5 }));
+    console.log(JSON.stringify({ t: 'found', request: input.request, selected: input.previous ? 2 : 1, total: 3 }));
   } else if (input.t === "running" && !mute) console.log(JSON.stringify({ t: "running", program: answer }));
   else if (input.t === "colors") console.log(JSON.stringify({ t: "title", title: input.palette.length + " " + input.bg }));
 }
@@ -65,4 +69,23 @@ test('an engine that does not answer in time counts as nothing running', async (
   expect(await asked).toBeNull();
   clock.restore();
   engine.stop();
+});
+
+test('superseded and interrupted searches resolve once, stale replies stay off the screen', async () => {
+  const heard: EngineMessage[] = [];
+  const engine = startEngine(binary, { cols: 80, rows: 24 }, (message) => heard.push(message));
+  try {
+    const first = engine.find('first');
+    const second = engine.find('match', true);
+    expect(await first).toBeNull();
+    expect(await second).toMatchObject({ selected: 2, total: 3 });
+    expect(await engine.find('match')).toMatchObject({ selected: 1, total: 3 });
+    expect(heard).toEqual([]);
+    const last = engine.find('first');
+    engine.stop();
+    expect(await last).toBeNull();
+    expect(await engine.find('again')).toBeNull();
+  } finally {
+    engine.stop();
+  }
 });

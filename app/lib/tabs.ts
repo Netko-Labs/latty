@@ -5,6 +5,7 @@
  * in the store (store.ts), so a frame doesn't re-render the tabs.
  */
 
+import { type Activity, dismissed, needsAttention, QUIET } from './activity.ts';
 import { type Naming, UNNAMED } from './naming.ts';
 
 export interface Tab {
@@ -13,6 +14,10 @@ export interface Tab {
   naming: Naming;
   /** The bell rang while the tab was behind another: a dot on it until it comes forward. */
   rang: boolean;
+  activity: Activity;
+  /** Monotone while there are unread tabs. Zero once the owner has visited. */
+  unread: number;
+  startedAt: number | null;
   /** Its engine went away without the shell exiting: the grid says so and Return starts another. */
   lost: boolean;
 }
@@ -26,7 +31,15 @@ export interface Tabs {
 export const NO_TABS: Tabs = { list: [], active: -1 };
 
 export function newTab(id: number): Tab {
-  return { id, naming: UNNAMED, rang: false, lost: false };
+  return {
+    id,
+    naming: UNNAMED,
+    rang: false,
+    activity: QUIET,
+    unread: 0,
+    startedAt: null,
+    lost: false,
+  };
 }
 
 /** `tab` opened just after the one in front, and brought to the front. */
@@ -50,10 +63,13 @@ export function closeTab(tabs: Tabs, id: number): Tabs {
 /** The tab in front has been seen: its bell dot goes. */
 function front(tabs: Tabs): Tabs {
   const tab = activeTab(tabs);
-  return tab?.rang ? updateTab(tabs, tab.id, (each) => ({ ...each, rang: false })) : tabs;
+  return tab?.unread || tab?.rang
+    ? updateTab(tabs, tab.id, (each) => ({ ...each, rang: false, unread: 0 }))
+    : tabs;
 }
 
 export function selectTab(tabs: Tabs, id: number): Tabs {
+  if (tabs.active === id) return front(tabs);
   return tabs.list.some((tab) => tab.id === id) ? front({ ...tabs, active: id }) : tabs;
 }
 
@@ -89,11 +105,57 @@ export function updateTab(tabs: Tabs, id: number, change: (tab: Tab) => Tab): Ta
 
 /** The bell rang in tab `id`: a dot when it is behind another (the one in front flashes instead). */
 export function ring(tabs: Tabs, id: number): Tabs {
-  return id === tabs.active
-    ? tabs
-    : updateTab(tabs, id, (tab) => (tab.rang ? tab : { ...tab, rang: true }));
+  if (id === tabs.active) return tabs;
+  const unread = nextUnread(tabs);
+  return updateTab(tabs, id, (tab) =>
+    tab.rang && tab.unread === unread - 1 ? tab : { ...tab, rang: true, unread },
+  );
 }
 
 export function activeTab(tabs: Tabs): Tab | undefined {
   return tabs.list.find((tab) => tab.id === tabs.active);
+}
+
+function nextUnread(tabs: Tabs): number {
+  return tabs.list.reduce((last, tab) => Math.max(last, tab.unread), 0) + 1;
+}
+
+/** A new request behind the current tab raises it in the unread queue.
+ * Ordinary progress cannot steal that position or leave a stale dot. */
+export function withActivity(tabs: Tabs, tab: Tab, activity: Activity): Tab {
+  if (activity === tab.activity) return tab;
+  let unread = tab.unread;
+  if (tab.id !== tabs.active) {
+    let pending = tab.rang;
+    for (const item of activity.values()) {
+      if (!needsAttention(item)) continue;
+      pending = true;
+      if (tab.activity.get(item.id) !== item) {
+        unread = nextUnread(tabs);
+        break;
+      }
+    }
+    if (!pending) unread = 0;
+  }
+  return { ...tab, activity, unread };
+}
+
+export function jumpUnread(tabs: Tabs): Tabs {
+  const newest = tabs.list.reduce<Tab | undefined>(
+    (last, tab) => (tab.unread > (last?.unread ?? 0) ? tab : last),
+    undefined,
+  );
+  return newest ? selectTab(tabs, newest.id) : tabs;
+}
+
+/** Mark everything read in one pass, leaving live jobs in place. */
+export function dismissAll(tabs: Tabs): Tabs {
+  let changed = false;
+  const list = tabs.list.map((tab) => {
+    const activity = dismissed(tab.activity);
+    if (tab.activity === activity && !tab.unread && !tab.rang) return tab;
+    changed = true;
+    return { ...tab, activity, rang: false, unread: 0 };
+  });
+  return changed ? { ...tabs, list } : tabs;
 }
