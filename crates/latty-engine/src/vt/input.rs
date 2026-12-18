@@ -4,7 +4,6 @@
 use super::sized_free;
 use crate::ghostty::{self, ffi_generated as ffi};
 use crate::keys;
-use crate::pty;
 use crate::vt::Vt;
 
 impl Vt {
@@ -65,9 +64,9 @@ impl Vt {
             )
         };
         if result == ffi::GhosttyResult_GHOSTTY_SUCCESS && len > 0 {
-            pty::write_all(self.hooks.fd, &out[..len]);
+            self.hooks.writer.send(&out[..len]);
         } else if let Some(text) = text.filter(|t| !t.is_empty()) {
-            pty::write_all(self.hooks.fd, text.as_bytes());
+            self.hooks.writer.send(text.as_bytes());
         }
         self.scroll_to_bottom();
     }
@@ -95,7 +94,8 @@ impl Vt {
             )
         };
         if result == ffi::GhosttyResult_GHOSTTY_SUCCESS {
-            pty::write_all(self.hooks.fd, &out[..len]);
+            out.truncate(len);
+            self.hooks.writer.send_owned(out);
         }
         self.scroll_to_bottom();
     }

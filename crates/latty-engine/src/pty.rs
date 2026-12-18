@@ -2,11 +2,13 @@
 //! and a thread that reads what it prints.
 
 mod launch;
+mod writer;
+pub(crate) use writer::Writer;
 
 use std::ffi::CString;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 
 use launch::{environment, exec_line, logical_pwd, shell};
 
@@ -113,11 +115,15 @@ impl Pty {
         running_program(group, self.child, program_name)
     }
 
+    pub(crate) fn start_writer(&self, writer: &mut Writer) -> io::Result<()> {
+        writer.start(self.master.try_clone()?)
+    }
+
     /// Read the shell's output on a thread until the PTY closes.
-    pub(crate) fn read_into(&self, tx: Sender<Message>) -> io::Result<()> {
+    pub(crate) fn read_into(&self, tx: SyncSender<Message>) -> io::Result<()> {
         let fd = self.master.try_clone()?;
         std::thread::spawn(move || {
-            let mut buf = vec![0u8; 64 * 1024];
+            let mut buf = vec![0u8; 16 * 1024];
             loop {
                 // SAFETY: reading into our own buffer from a descriptor we own.
                 let n = unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };

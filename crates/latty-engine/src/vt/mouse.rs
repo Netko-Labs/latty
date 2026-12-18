@@ -2,8 +2,8 @@
 //! The UI sees the tracking mode one frame later, so recheck before writing.
 use super::{Vt, ok, sized};
 use crate::ghostty::{self, ffi_generated as ffi};
+use crate::keys;
 use crate::protocol::{MouseInput, MousePhase};
-use crate::{keys, pty};
 use std::ptr;
 
 pub(super) struct Mouse {
@@ -104,7 +104,7 @@ impl Vt {
         if unsafe { ffi::ghostty_focus_encode(event, bytes.as_mut_ptr(), bytes.len(), &mut n) }
             == ffi::GhosttyResult_GHOSTTY_SUCCESS
         {
-            pty::write_all(self.hooks.fd, &bytes[..n]);
+            self.hooks.writer.send(&bytes[..n]);
         }
     }
 
@@ -174,9 +174,9 @@ impl Vt {
         };
         if result == ffi::GhosttyResult_GHOSTTY_SUCCESS && n > 0 {
             if count > 1 {
-                pty::write_all(self.hooks.fd, &bytes[..n].repeat(count));
+                self.hooks.writer.send_owned(bytes[..n].repeat(count));
             } else {
-                pty::write_all(self.hooks.fd, &bytes[..n]);
+                self.hooks.writer.send(&bytes[..n]);
             }
         }
     }

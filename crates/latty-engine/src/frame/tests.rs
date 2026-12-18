@@ -69,3 +69,16 @@ fn a_new_look_starts_a_span() {
     let spans = row(vec![cell("a", 0, 1), bold]);
     assert_eq!(spans.len(), 2);
 }
+
+#[test]
+fn key_at_bottom_has_no_frame_until_the_program_echoes() {
+    let mut vt = crate::vt::Vt::new(93, 23, -1).unwrap();
+    for mode in [b"".as_slice(), b"\x1b[?1049h"] {
+        vt.feed(mode);
+        vt.frame(true);
+        vt.key("a", Some("a"), false, false, false, false, false);
+        assert!(vt.frame(false).is_none());
+        vt.feed(b"a");
+        assert!(vt.frame(false).is_some());
+    }
+}

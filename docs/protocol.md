@@ -37,7 +37,7 @@ the shell. Closing stdin hangs up the shell.
 
 | `t` | Fields | When |
 | --- | --- | --- |
-| `frame` | below | The screen changed; at most one per 8 ms |
+| `frame` | below | The visible screen changed. The frame clock normally leaves 8 ms between starts. |
 | `title` | `title` | A program set the title |
 | `bell` | | BEL |
 | `copied` | `text` | In reply to `copy` or `copy-output`, empty when unavailable |
@@ -51,6 +51,25 @@ the shell. Closing stdin hangs up the shell.
 | `command` | `command` | A command started (OSC 133 C) |
 | `done` | `code` | It ended (OSC 133 D); `code` may be null |
 | `exit` | `code` | The shell exited; the engine is done |
+
+### Scheduling and flow control
+
+The engine measures its 8 ms interval from the start of frame work. A key that leaves
+the screen unchanged can receive its echo immediately after an idle period. Repeated PTY
+events still share a frame slot. Before reporting an exit, the engine can flush one final
+visible frame. No new wire fields are required.
+
+The reader queues at most 64 messages, each PTY read at most 16 KiB. Parsing starts with
+the first read and combines available reads until it reaches 64 KiB, encounters a command
+or closure, or runs out of data. A final read can cross the batch threshold. The 1 MiB
+limit covers queued PTY output, excluding the batch, kernel buffers and app messages.
+The writer delivers terminal replies, keys, mouse input and pastes in order on a separate
+thread. The reader keeps draining output while a program echoes a paste. A program that
+fails to read its replies can tie up at most 1 MiB of pending automatic replies, counting
+payload and message headers. The engine skips any reply that exceeds the remaining budget.
+This limit does not apply to typed or pasted input.
+
+### Frame contents
 
 A `frame` has `cols`, `rows`, `full`, `cursor`, `lines`, `scroll` (total rows, first row in view,
 rows in view) and, when set, `ink`, `ground`, `selected` `marks` and `mouse`. `lines` holds every row when
