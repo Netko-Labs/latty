@@ -17,20 +17,24 @@
 - [ ] On Dashi: publish the menus on its menus socket (❖ keys are the shell's), then Dashi ships
       Latty as its Terminal; `dashi-term`, `apps/terminal` and `libghostty-vt.spec` go
 - [ ] A look of its own, without `@dashi/ui`; a bundled monospace font with bold and italic
-- [ ] Bake in `NODE_ENV=production` (`bun start` sets it): React's development build grew Bun to
-      7 GB in a minute
+- [x] Default to production before loading React. Preserve an explicit development setting.
 - [ ] The moved files' comments still speak of Dashi's design rules in places
 
 ## 3. Drawing
 
 - [x] A native cell grid in mirin: `<TextGrid>` (Netko-Labs/mirin#112). Draw one `<View>` holding one
       `<TextGrid>` per row, so a changed row repaints alone; 172×43 cells at 60 Hz is a third of a core
-- [ ] Draw the terminal's rows with it
+- [x] Use one grid per terminal row when supported, with the styled view fallback
+- [x] Skip frame extraction for hidden tabs and refresh the grid on return
+- [x] Capture a real PTY and compare driver, host and engine costs in [the replay](../docs/performance.md)
 
 ## 4. Features libghostty-vt already has the API for
 
-- [ ] Grapheme clustering (mode 2027): family and flag emoji split today
-- [ ] Find, mouse reporting, Kitty graphics, links
+- [x] Grapheme clustering (mode 2027), including family and flag emoji
+- [x] Find in scrollback, mouse and focus reporting, Shift-drag selection
+- [x] Copy last output using tracked command boundaries
+- [x] Progress, unread activity and program requests across tabs
+- [ ] Kitty graphics, links
 - [ ] Splits, settings
 
 ## 5. Shipping
