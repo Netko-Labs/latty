@@ -19,8 +19,29 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: latty
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: latty
+      # The app's packages come from checkouts beside this one (package.json's `file:`).
+      - id: siblings
+        run: |
+          echo "mirin=$(cat .mirin-branch)" >> "$GITHUB_OUTPUT"
+          echo "dashi=$(cat .dashi-branch)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Netko-Labs/mirin
+          ref: ${{ steps.siblings.outputs.mirin }}
+          path: mirin
+      - uses: actions/checkout@v4
+        with:
+          repository: Netko-Labs/dashiOS
+          ref: ${{ steps.siblings.outputs.dashi }}
+          path: dashiOS
+          sparse-checkout: packages/dashi-ui
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -29,8 +50,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y zsh
       - uses: actions/cache@v4
         with:
-          path: .deps/libghostty-vt
-          key: libghostty-${{ matrix.os }}-${{ hashFiles('libghostty.json', 'scripts/libghostty.ts') }}
+          path: latty/.deps/libghostty-vt
+          key: libghostty-${{ matrix.os }}-${{ hashFiles('latty/libghostty.json', 'latty/scripts/libghostty.ts') }}
       - run: rustup toolchain install stable --component clippy,rustfmt && rustup default stable
       - run: bun install --frozen-lockfile
       - run: bun run libghostty

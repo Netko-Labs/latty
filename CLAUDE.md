@@ -5,7 +5,12 @@ A terminal for macOS and Linux, and Dashi's Terminal. Read `README.md` for how t
 
 ## Constraints
 
-- **Nothing here needs Dashi.** Detect what Dashi offers at run time and fall back without it.
+- **Nothing here needs a Dashi session.** Detect what Dashi offers at run time (`app/platform`,
+  `flavor()`) and fall back without it. The components are `@dashi/ui`'s, a library with no Dashi
+  runtime in it, until Latty has a look of its own.
+- **The app asks its platform through `app/platform/index.ts` only**: the window, the clipboard, the
+  menus, the keys. Keys are `app/lib/keymap.ts`'s, one table per platform; on Linux a key with Ctrl
+  alone is always the program's.
 - **The app knows the protocol, never libghostty.** `docs/protocol.md` changes with
   `crates/latty-engine/src/protocol.rs`.
 - **libghostty-vt is read through `src/ghostty.rs` only.** Its getters take a `void*`: a wrong type
@@ -19,7 +24,9 @@ A terminal for macOS and Linux, and Dashi's Terminal. Read `README.md` for how t
 ## Commands
 
 - `bun run libghostty [--target ARCH-OS]`: build the pinned library into `.deps/`
+- `bun start`: the app, from this checkout (needs `cargo build --release` here and mirin's host)
 - `bun run check`: typecheck, Biome, rustfmt, clippy, tests
+- `bun install` again after `../mirin` or `../dashiOS` change: their packages are copied
 - To move to a new libghostty-vt: edit `libghostty.json` (version and checksums from its
   `SHA256SUMS`), `bun run libghostty`, `bun run bindings` (needs `bindgen`), then read the diff
 
