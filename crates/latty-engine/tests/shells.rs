@@ -110,3 +110,43 @@ fn zsh_speaks() {
 fn bash_speaks() {
     speaks("/bin/bash", ".bash_profile");
 }
+
+#[test]
+fn hidden_tabs_keep_the_shell_and_activity_live_and_resume_with_one_full_screen() {
+    // Use a distinct temporary home even when zsh_speaks runs concurrently.
+    let mut engine = Engine::start("/bin/zsh", ".hidden");
+    engine.hears("prompt");
+    engine.send(r#"{"t":"visibility","visible":false}"#);
+    engine.send(r#"{"t":"running"}"#);
+    engine.hears("running"); // All previously queued frames have arrived.
+    engine.send(r#"{"t":"resize","cols":46,"rows":12,"cw":8,"ch":18}"#);
+    engine.send(r#"{"t":"paste","text":"printf 'hidden-%s\\n\\033]9;4;1;63\\007\\007' output"}"#);
+    engine.send(r#"{"t":"key","key":"enter"}"#);
+    let (mut progress, mut bell, mut done) = (false, false, false);
+    while !bell || !progress || !done {
+        let message = engine.said.recv_timeout(PATIENCE).unwrap();
+        match message["t"].as_str() {
+            Some("frame") => panic!("hidden tab sent a frame"),
+            Some("progress") => progress = message["percent"] == 63,
+            Some("bell") => bell = true,
+            Some("done") => done = message["code"] == 0,
+            _ => {}
+        }
+    }
+    // The bell and any frame would have been sent in the same tick.
+    engine.send(r#"{"t":"running"}"#);
+    loop {
+        let message = engine.said.recv_timeout(PATIENCE).unwrap();
+        assert_ne!(message["t"], "frame");
+        if message["t"] == "running" {
+            break;
+        }
+    }
+    engine.send(r#"{"t":"visibility","visible":true}"#);
+    let frame = engine.hears("frame");
+    assert_eq!(frame["full"], true);
+    assert_eq!(frame["cols"], 46);
+    assert_eq!(frame["rows"], 12);
+    assert_eq!(frame["lines"].as_array().unwrap().len(), 12);
+    assert!(frame["lines"].to_string().contains("hidden-output"));
+}

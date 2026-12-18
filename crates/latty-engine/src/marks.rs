@@ -34,10 +34,13 @@ const KEPT: usize = 2000;
 
 /// A command's prompt row, tracked through the scrollback.
 pub(crate) struct CommandMark {
-    at: ffi::GhosttyTrackedGridRef,
+    at: Tracked,
+    /// OSC 133 C can be rows below a long command, and may move after reflow.
+    output: Option<Tracked>,
     /// The command ran (an Enter on an empty prompt starts none).
     ran: bool,
     failed: bool,
+    finished: bool,
 }
 
 #[derive(Default)]
@@ -45,12 +48,12 @@ pub(crate) struct Marks {
     list: VecDeque<CommandMark>,
 }
 
-impl Drop for Marks {
+struct Tracked(ffi::GhosttyTrackedGridRef);
+
+impl Drop for Tracked {
     fn drop(&mut self) {
-        for mark in self.list.drain(..) {
-            // SAFETY: each ref was made by ghostty_terminal_grid_ref_track and is freed once.
-            unsafe { ffi::ghostty_tracked_grid_ref_free(mark.at) };
-        }
+        // SAFETY: created by track(), owned by this value and freed once.
+        unsafe { ffi::ghostty_tracked_grid_ref_free(self.0) };
     }
 }
 
@@ -74,6 +77,7 @@ impl Vt {
                 self.outbox.push(Output::Cwd { path, host });
             }
         }
+        self.outbox.append(&mut self.hooks.activity.borrow_mut());
         let steps: Vec<Step> = self.hooks.steps.borrow_mut().drain(..).collect();
         for step in steps {
             self.take_step(step);
@@ -89,18 +93,47 @@ impl Vt {
             // The command is typed where the prompt ends (a prompt can take two rows).
             Step::Input => self.mark_cursor_row(false),
             Step::Output(command) => {
+                let output = self.track(self.cursor_point());
                 if let Some(mark) = self.marks.list.back_mut() {
                     mark.ran = true;
+                    mark.finished = false;
+                    mark.output = output;
                 }
                 self.outbox.push(Output::Command { command });
             }
             Step::End(code) => {
                 if let Some(mark) = self.marks.list.back_mut().filter(|mark| mark.ran) {
+                    mark.finished = true;
                     mark.failed = code.is_some_and(|code| code != 0);
                 }
                 self.outbox.push(Output::Done { code });
             }
         }
+    }
+
+    fn track(&self, at: ffi::GhosttyPoint) -> Option<Tracked> {
+        let mut tracked = std::ptr::null_mut();
+        // SAFETY: the terminal is live. A successful allocation is owned by Tracked.
+        let made = unsafe { ffi::ghostty_terminal_grid_ref_track(self.term, at, &mut tracked) };
+        if made == ffi::GhosttyResult_GHOSTTY_SUCCESS && !tracked.is_null() {
+            Some(Tracked(tracked))
+        } else {
+            None
+        }
+    }
+
+    fn cursor_point(&self) -> ffi::GhosttyPoint {
+        let (mut x, mut y) = (0, 0);
+        // SAFETY: both coordinates are read from the same live terminal.
+        unsafe {
+            ghostty::terminal::cursor_x(self.term, &mut x);
+            ghostty::terminal::cursor_y(self.term, &mut y);
+        }
+        point(
+            ffi::GhosttyPointTag_GHOSTTY_POINT_TAG_ACTIVE,
+            x,
+            u32::from(y),
+        )
     }
 
     /// The last mark moves to the cursor's row while its command hasn't run;
@@ -112,28 +145,24 @@ impl Vt {
         let at = point(ffi::GhosttyPointTag_GHOSTTY_POINT_TAG_ACTIVE, 0, y.into());
         if let Some(last) = self.marks.list.back().filter(|mark| !mark.ran) {
             // SAFETY: the ref is ours and was made by this terminal.
-            unsafe { ffi::ghostty_tracked_grid_ref_set(last.at, self.term, at) };
+            unsafe { ffi::ghostty_tracked_grid_ref_set(last.at.0, self.term, at) };
             return;
         }
         if !new_prompt {
             return;
         }
-        let mut tracked: ffi::GhosttyTrackedGridRef = std::ptr::null_mut();
-        // SAFETY: a live terminal; on success `tracked` is a new ref we own (freed in Marks' drop or below).
-        let made = unsafe { ffi::ghostty_terminal_grid_ref_track(self.term, at, &mut tracked) };
-        if made != ffi::GhosttyResult_GHOSTTY_SUCCESS || tracked.is_null() {
+        let Some(tracked) = self.track(at) else {
             return;
-        }
+        };
         self.marks.list.push_back(CommandMark {
             at: tracked,
+            output: None,
             ran: false,
             failed: false,
+            finished: false,
         });
         while self.marks.list.len() > KEPT {
-            if let Some(old) = self.marks.list.pop_front() {
-                // SAFETY: ours, freed once.
-                unsafe { ffi::ghostty_tracked_grid_ref_free(old.at) };
-            }
+            self.marks.list.pop_front();
         }
     }
 }

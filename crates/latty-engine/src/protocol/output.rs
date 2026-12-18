@@ -1,5 +1,6 @@
 //! What latty-engine sends the app: frames and the shell integration's news.
 
+use super::{Progress, Report};
 use serde::Serialize;
 
 /// To the app (stdout).
@@ -12,6 +13,21 @@ pub(crate) enum Output {
         title: String,
     },
     Bell,
+    /// Program status (OSC 7501), progress (OSC 9;4), and in-app messages (OSC 9 and 777).
+    Status(Report),
+    Found {
+        request: u32,
+        selected: usize,
+        total: usize,
+    },
+    Progress {
+        state: Progress,
+        percent: Option<u8>,
+    },
+    Notice {
+        title: String,
+        body: String,
+    },
     /// The selected text, in reply to `copy` (empty when nothing is selected).
     Copied {
         text: String,
@@ -49,6 +65,8 @@ pub(crate) struct Frame {
     pub cols: u16,
     pub rows: u16,
     pub full: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mouse: Option<&'static str>,
     /// The terminal's ink and ground as they are now (a program may have set
     /// them); absent until the app or a program sets them.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,6 +127,9 @@ pub(crate) struct Span {
     pub i: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub u: bool,
+    /// When the underline is not the default single rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline: Option<&'static str>,
     #[serde(skip_serializing_if = "is_false")]
     pub st: bool,
     #[serde(skip_serializing_if = "is_false")]

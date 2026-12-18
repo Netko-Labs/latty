@@ -125,6 +125,7 @@ fn main() {
 
     let mut out = std::io::stdout().lock();
     let mut last_frame = Instant::now() - FRAME_EVERY;
+    let mut visible = true;
     let mut pending = true;
     let mut force = true;
     loop {
@@ -167,7 +168,36 @@ fn main() {
                         y,
                         clicks,
                     } => vt.select(phase, x, y, clicks),
+                    Input::Visibility { visible: next } => {
+                        // The PTY runs continuously. Rebuild once after omitted frames, including
+                        // any colour, size or scrollback changes made in the meantime.
+                        force |= next && !visible;
+                        visible = next;
+                    }
+                    Input::Focus { active } => vt.focus(active),
+                    Input::Mouse(event) => vt.mouse(event),
                     Input::SelectAll => vt.select_all(),
+                    Input::Find {
+                        request,
+                        needle,
+                        previous,
+                    } => {
+                        let (selected, total) = vt.find(&needle, previous);
+                        send(
+                            &mut out,
+                            &Output::Found {
+                                request,
+                                selected,
+                                total,
+                            },
+                        );
+                    }
+                    Input::CopyOutput => send(
+                        &mut out,
+                        &Output::Copied {
+                            text: vt.copy_output(),
+                        },
+                    ),
                     Input::Copy => send(&mut out, &Output::Copied { text: vt.copy() }),
                     Input::Colors { fg, bg, palette } => {
                         vt.set_colors(&fg, &bg, &palette);
@@ -188,7 +218,7 @@ fn main() {
                 }
             }
             Ok(Message::Closed) => {
-                if let Some(frame) = vt.frame(false) {
+                if visible && let Some(frame) = vt.frame(force) {
                     send(&mut out, &Output::Frame(frame));
                 }
                 send(
@@ -214,7 +244,7 @@ fn main() {
             if vt.take_bell() {
                 send(&mut out, &Output::Bell);
             }
-            if let Some(frame) = vt.frame(force) {
+            if visible && let Some(frame) = vt.frame(force) {
                 send(&mut out, &Output::Frame(frame));
             }
             last_frame = Instant::now();

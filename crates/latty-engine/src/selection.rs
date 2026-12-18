@@ -34,7 +34,8 @@ impl Vt {
         (result == ffi::GhosttyResult_GHOSTTY_SUCCESS).then_some(out)
     }
 
-    fn set_selection(&mut self, selection: Option<&ffi::GhosttySelection>) {
+    pub(crate) fn set_selection(&mut self, selection: Option<&ffi::GhosttySelection>) {
+        self.search_selected = false;
         let value = selection.map_or(std::ptr::null(), |s| {
             s as *const ffi::GhosttySelection as *const c_void
         });
@@ -112,15 +113,22 @@ impl Vt {
     /// The selected text, plain, trailing spaces trimmed.
     pub(crate) fn copy(&self) -> String {
         let mut selection = sized_free::<ffi::GhosttySelection>();
+        // SAFETY: this terminal is live, and the selection is read before any further write.
+        if !unsafe { ghostty::terminal::selection(self.term, &mut selection) } {
+            return String::new();
+        }
+        self.copy_range(&selection)
+    }
+
+    pub(crate) fn copy_range(&self, selection: &ffi::GhosttySelection) -> String {
         let mut formatter: ffi::GhosttyFormatter = std::ptr::null_mut();
         let unwrap = true;
         let mut ptr: *mut u8 = std::ptr::null_mut();
         let mut len = 0usize;
         // SAFETY: live terminal; the formatter and the buffer it allocates are freed below.
         unsafe {
-            if !ghostty::terminal::selection(self.term, &mut selection)
-                || ffi::ghostty_formatter_terminal_new(std::ptr::null(), &mut formatter, self.term)
-                    != ffi::GhosttyResult_GHOSTTY_SUCCESS
+            if ffi::ghostty_formatter_terminal_new(std::ptr::null(), &mut formatter, self.term)
+                != ffi::GhosttyResult_GHOSTTY_SUCCESS
             {
                 return String::new();
             }
@@ -132,7 +140,7 @@ impl Vt {
             ffi::ghostty_formatter_set(
                 formatter,
                 ffi::GhosttyFormatterOption_GHOSTTY_FORMATTER_OPT_SELECTION,
-                (&selection as *const ffi::GhosttySelection).cast(),
+                std::ptr::from_ref(selection).cast(),
             );
             let result = ffi::ghostty_formatter_format_alloc(
                 formatter,

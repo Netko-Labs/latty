@@ -4,6 +4,8 @@
 //! `ghostty_terminal_vt_write`, so they only note; `vt.rs` and `marks.rs`
 //! act once the write returns.
 
+mod activity;
+
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::os::fd::RawFd;
@@ -22,6 +24,7 @@ pub(crate) struct Hooks {
     pub(crate) pwd_changed: Cell<bool>,
     /// The shell's command steps (OSC 133) since `marks.rs` last took them.
     pub(crate) steps: RefCell<Vec<Step>>,
+    pub(crate) activity: RefCell<Vec<crate::protocol::Output>>,
 }
 
 impl Hooks {
@@ -32,6 +35,7 @@ impl Hooks {
             bell: Cell::new(false),
             pwd_changed: Cell::new(false),
             steps: RefCell::new(Vec::new()),
+            activity: RefCell::new(Vec::new()),
         }
     }
 }
@@ -46,6 +50,9 @@ pub(crate) fn install(term: ffi::GhosttyTerminal, hooks: &Hooks) -> ffi::Ghostty
     let ring: ffi::GhosttyTerminalBellFn = Some(bell);
     let pwd: ffi::GhosttyTerminalPwdChangedFn = Some(pwd_changed);
     let prompt: ffi::GhosttyTerminalSemanticPromptFn = Some(semantic_prompt);
+    let status: ffi::GhosttyTerminalProgramStatusFn = Some(activity::program);
+    let progress: ffi::GhosttyTerminalProgressReportFn = Some(activity::progress);
+    let notice: ffi::GhosttyTerminalDesktopNotificationFn = Some(activity::notice);
     let options = [
         (
             ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_USERDATA,
@@ -70,6 +77,18 @@ pub(crate) fn install(term: ffi::GhosttyTerminal, hooks: &Hooks) -> ffi::Ghostty
         (
             ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT,
             prompt.map_or(null(), |f| f as *const c_void),
+        ),
+        (
+            ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS,
+            status.map_or(null(), |f| f as *const c_void),
+        ),
+        (
+            ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT,
+            progress.map_or(null(), |f| f as *const c_void),
+        ),
+        (
+            ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
+            notice.map_or(null(), |f| f as *const c_void),
         ),
     ];
     for (option, value) in options {

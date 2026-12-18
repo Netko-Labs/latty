@@ -1,12 +1,14 @@
 //! The lines latty-engine and the app exchange: JSON, one object per
 //! line. docs/protocol.md describes it; the two change together.
 
+mod activity;
 mod output;
 #[cfg(test)]
 mod tests;
 
 use serde::Deserialize;
 
+pub(crate) use activity::{Kind, Progress, Report, Status};
 pub(crate) use output::{Cursor, Frame, Line, Mark, Output, Span};
 
 /// From the app (stdin).
@@ -53,8 +55,25 @@ pub(crate) enum Input {
         clicks: u8,
     },
     SelectAll,
+    /// Hidden tabs still parse the PTY and send program activity, but skip frame extraction.
+    Visibility {
+        visible: bool,
+    },
+    Focus {
+        active: bool,
+    },
+    Mouse(MouseInput),
     /// Reply with the selected text (`copy`).
     Copy,
+    /// Copy the most recent completed command output without replacing the active selection.
+    CopyOutput,
+    /// A literal search. Submit again for an older match or an empty needle to close.
+    Find {
+        request: u32,
+        needle: String,
+        #[serde(default)]
+        previous: bool,
+    },
     /// The terminal's own colors (`#rrggbb`): its ink, its ground, and the 16
     /// ANSI colors programs name. Programs can still change them (OSC 4, 10, 11).
     Colors {
@@ -75,6 +94,30 @@ pub(crate) enum Input {
     },
     /// Clear the screen and the scrollback, and have the shell draw its prompt again.
     Clear,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+pub(crate) struct MouseInput {
+    pub phase: MousePhase,
+    /// Pixel offsets relative to the grid. libghostty chooses cells or pixels.
+    pub x: f32,
+    pub y: f32,
+    #[serde(default)]
+    pub ctrl: bool,
+    #[serde(default)]
+    pub alt: bool,
+    #[serde(default)]
+    pub lines: f64,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum MousePhase {
+    Down,
+    Move,
+    Up,
+    Hover,
+    Wheel,
 }
 
 fn one() -> u8 {
