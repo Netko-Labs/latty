@@ -131,21 +131,28 @@ export function report(records: Activity, event: ActivityEvent): Activity {
 
 function put(records: Activity, next: Entry): Activity {
   const previous = records.get(next.id);
+  let entry = next;
+  // Shell exits and notices are distinct events. Repeating a job's current
+  // status only refreshes recency, even if other jobs reported in between.
   if (
     next.state !== 'notice' &&
+    next.id !== '@shell' &&
     previous &&
     previous.state === next.state &&
     previous.kind === next.kind &&
     previous.app === next.app &&
     previous.title === next.title &&
     previous.message === next.message &&
-    previous.percent === next.percent &&
-    Array.from(records.keys()).at(-1) === next.id
-  )
-    return records;
+    previous.percent === next.percent
+  ) {
+    let latest: Entry | undefined;
+    for (const item of records.values()) latest = item;
+    if (latest === previous) return records;
+    entry = previous;
+  }
   const copy = new Map(records);
   copy.delete(next.id);
-  copy.set(next.id, next);
+  copy.set(next.id, entry);
   if (copy.size > MAX_RECORDS) {
     const oldest = copy.keys().next();
     if (!oldest.done) copy.delete(oldest.value);

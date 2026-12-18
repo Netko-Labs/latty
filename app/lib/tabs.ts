@@ -15,7 +15,9 @@ export interface Tab {
   /** The bell rang while the tab was behind another: a dot on it until it comes forward. */
   rang: boolean;
   activity: Activity;
-  /** Monotone while there are unread tabs. Zero once the owner has visited. */
+  /** Sequence numbers of unresolved alerts since the last visit, by job or bell. */
+  pending: ReadonlyMap<string, number>;
+  /** Highest pending sequence number. Zero once the owner has visited. */
   unread: number;
   startedAt: number | null;
   /** Its engine went away without the shell exiting: the grid says so and Return starts another. */
@@ -30,13 +32,23 @@ export interface Tabs {
 
 export const NO_TABS: Tabs = { list: [], active: -1 };
 
+// Job paths cannot contain @, and the app reserves this slot for the bell.
+const BELL = '@bell';
+const SEEN = { pending: new Map<string, number>(), unread: 0, rang: false };
+
+function alerts(pending: ReadonlyMap<string, number>) {
+  if (pending.size === 0) return SEEN;
+  let unread = 0;
+  for (const rank of pending.values()) unread = Math.max(unread, rank);
+  return { pending, unread, rang: pending.has(BELL) };
+}
+
 export function newTab(id: number): Tab {
   return {
     id,
     naming: UNNAMED,
-    rang: false,
+    ...SEEN,
     activity: QUIET,
-    unread: 0,
     startedAt: null,
     lost: false,
   };
@@ -64,7 +76,7 @@ export function closeTab(tabs: Tabs, id: number): Tabs {
 function front(tabs: Tabs): Tabs {
   const tab = activeTab(tabs);
   return tab?.unread || tab?.rang
-    ? updateTab(tabs, tab.id, (each) => ({ ...each, rang: false, unread: 0 }))
+    ? updateTab(tabs, tab.id, (each) => ({ ...each, ...SEEN }))
     : tabs;
 }
 
@@ -107,9 +119,10 @@ export function updateTab(tabs: Tabs, id: number, change: (tab: Tab) => Tab): Ta
 export function ring(tabs: Tabs, id: number): Tabs {
   if (id === tabs.active) return tabs;
   const unread = nextUnread(tabs);
-  return updateTab(tabs, id, (tab) =>
-    tab.rang && tab.unread === unread - 1 ? tab : { ...tab, rang: true, unread },
-  );
+  return updateTab(tabs, id, (tab) => {
+    if (tab.pending.get(BELL) === unread - 1) return tab;
+    return { ...tab, ...alerts(new Map(tab.pending).set(BELL, unread)) };
+  });
 }
 
 export function activeTab(tabs: Tabs): Tab | undefined {
@@ -124,20 +137,23 @@ function nextUnread(tabs: Tabs): number {
  * Ordinary progress cannot steal that position or leave a stale dot. */
 export function withActivity(tabs: Tabs, tab: Tab, activity: Activity): Tab {
   if (activity === tab.activity) return tab;
-  let unread = tab.unread;
-  if (tab.id !== tabs.active) {
-    let pending = tab.rang;
-    for (const item of activity.values()) {
-      if (!needsAttention(item)) continue;
-      pending = true;
-      if (tab.activity.get(item.id) !== item) {
-        unread = nextUnread(tabs);
-        break;
-      }
-    }
-    if (!pending) unread = 0;
+  if (tab.id === tabs.active) return { ...tab, activity };
+  // A cleared job must reveal the previous rank, even if a different tab
+  // received its request in between. Progress usually leaves this map alone.
+  let pending: Map<string, number> | undefined;
+  for (const id of tab.pending.keys()) {
+    if (id === BELL) continue;
+    const item = activity.get(id);
+    if (item && needsAttention(item)) continue;
+    pending ??= new Map(tab.pending);
+    pending.delete(id);
   }
-  return { ...tab, activity, unread };
+  for (const item of activity.values()) {
+    if (!needsAttention(item) || tab.activity.get(item.id) === item) continue;
+    pending ??= new Map(tab.pending);
+    pending.set(item.id, nextUnread(tabs));
+  }
+  return pending ? { ...tab, activity, ...alerts(pending) } : { ...tab, activity };
 }
 
 export function jumpUnread(tabs: Tabs): Tabs {
@@ -155,7 +171,7 @@ export function dismissAll(tabs: Tabs): Tabs {
     const activity = dismissed(tab.activity);
     if (tab.activity === activity && !tab.unread && !tab.rang) return tab;
     changed = true;
-    return { ...tab, activity, rang: false, unread: 0 };
+    return { ...tab, activity, ...SEEN };
   });
   return changed ? { ...tabs, list } : tabs;
 }

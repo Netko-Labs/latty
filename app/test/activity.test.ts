@@ -167,3 +167,49 @@ test('a repeated bell or notice identifies a new event even with the same messag
   expect(jumpUnread(read)).toBe(read);
   expect(jumpUnread(post(read)).active).toBe(1);
 });
+
+test('a heartbeat for an acknowledged request stays read when other jobs report', () => {
+  let tabs = addTab(addTab(NO_TABS, newTab(1)), newTab(2));
+  const post = (event: Partial<ProgramReport>) => {
+    tabs = updateTab(tabs, 1, (tab) => withActivity(tabs, tab, withReport(tab.activity, event)));
+  };
+  const request = { id: 'build', state: 'blocked', kind: 'question', message: 'Retry?' } as const;
+  post(request);
+  tabs = dismissAll(tabs);
+  post({ id: 'tests', percent: 33 });
+  post(request);
+  expect(jumpUnread(tabs)).toBe(tabs);
+  expect(Array.from(tabs.list[0]?.activity.keys() ?? [])).toEqual(['tests', 'build']);
+  post({ ...request, message: 'Check failed. Retry?' });
+  expect(jumpUnread(tabs).active).toBe(1);
+});
+
+test('consecutive commands with the same exit status can each raise attention', () => {
+  const fail = (tabs: Tabs) =>
+    updateTab(tabs, 1, (tab) => withActivity(tabs, tab, commandResult(tab.activity, 1, 20)));
+  const tabs = fail(addTab(addTab(NO_TABS, newTab(1)), newTab(2)));
+  const seen = selectTab(jumpUnread(tabs), 2);
+  expect(jumpUnread(seen)).toBe(seen);
+  expect(jumpUnread(fail(seen)).active).toBe(1);
+});
+
+test('clearing one request preserves the age of every other unseen request and bell', () => {
+  const tabs = addTab(addTab(addTab(NO_TABS, newTab(1)), newTab(2)), newTab(3));
+  const post = (state: Tabs, id: number, job: string, value: 'blocked' | 'working' | 'clear') =>
+    updateTab(state, id, (tab) =>
+      withActivity(state, tab, withReport(tab.activity, { id: job, state: value })),
+    );
+  const first = post(tabs, 1, 'first', 'blocked');
+  for (const initial of [first, ring(tabs, 1)]) {
+    const second = post(initial, 2, 'second', 'blocked');
+    const third = post(second, 1, 'third/leaf', 'blocked');
+    expect(jumpUnread(third).active).toBe(1);
+    const cleared = post(third, 1, 'third', 'clear');
+    expect(jumpUnread(cleared).active).toBe(2);
+    expect(jumpUnread(jumpUnread(cleared)).active).toBe(1);
+  }
+  const read = dismissAll(first);
+  const next = post(read, 1, 'another', 'blocked');
+  const resolved = post(next, 1, 'another', 'working');
+  expect(jumpUnread(resolved)).toBe(resolved);
+});
