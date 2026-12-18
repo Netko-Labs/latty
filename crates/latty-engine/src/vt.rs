@@ -5,6 +5,8 @@
 
 mod colors;
 mod input;
+mod mouse;
+mod search;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +37,10 @@ pub(crate) struct Vt {
     pub(crate) cells: ffi::GhosttyRenderStateRowCells,
     encoder: ffi::GhosttyKeyEncoder,
     event: ffi::GhosttyKeyEvent,
+    mouse: mouse::Mouse,
+    pub(crate) sent_mouse: Option<&'static str>,
+    search: Option<search::Search>,
+    pub(crate) search_selected: bool,
     pub(crate) hooks: Box<Hooks>,
     /// Where a drag selection started.
     pub(crate) anchor: Option<crate::selection::Anchor>,
@@ -69,6 +75,10 @@ impl Vt {
             event: std::ptr::null_mut(),
             hooks: Box::new(Hooks::new(fd)),
             anchor: None,
+            mouse: mouse::Mouse::new(cols, rows)?,
+            sent_mouse: None,
+            search: None,
+            search_selected: false,
             scroll_rest: 0.0,
             sent_cursor: None,
             marks: Marks::default(),
@@ -102,6 +112,24 @@ impl Vt {
                 "key event",
             )?;
         }
+        // modes.h packs a private mode as its number with the high bit clear.
+        // This changes the initial value and the value restored by RIS. A program
+        // can still opt out with DECRST 2027.
+        let mode = ffi::GhosttyTerminalModeConfig {
+            mode: 2027,
+            value: true,
+        };
+        ok(
+            // SAFETY: the terminal is live and MODE_DEFAULT reads a ModeConfig during the call.
+            unsafe {
+                ffi::ghostty_terminal_set(
+                    vt.term,
+                    ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_MODE_DEFAULT,
+                    std::ptr::from_ref(&mode).cast(),
+                )
+            },
+            "grapheme clustering",
+        )?;
         ok(hooks::install(vt.term, &vt.hooks), "callbacks")?;
         Ok(vt)
     }
@@ -163,6 +191,7 @@ impl Vt {
                 cell_h.into(),
             )
         };
+        self.mouse.resize(cols, rows, cell_w, cell_h);
         self.anchor = None;
     }
 
@@ -201,6 +230,8 @@ pub(crate) fn sized_free<T: Copy>() -> T {
 
 impl Drop for Vt {
     fn drop(&mut self) {
+        self.search = None;
+        self.marks = Marks::default();
         // SAFETY: each handle was made by its constructor and is freed once; the free functions accept null.
         unsafe {
             ffi::ghostty_key_event_free(self.event);

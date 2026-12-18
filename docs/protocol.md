@@ -21,6 +21,11 @@ the shell. Closing stdin hangs up the shell.
 | `scroll` | `lines` | Scrolls; positive is toward older output |
 | `select` | `phase` (`down`, `move`, `up`), `x`, `y`, `clicks` | Selects; 2 clicks a word, 3 a line |
 | `select-all` | | Selects everything |
+| `visibility` | `visible` (boolean) | Suspends screen frames for a hidden tab and requests a full screen on return |
+| `focus` | `active` (boolean) | Reports a window or selected tab focus change if the program enabled mode 1004 |
+| `mouse` | `phase`, `x`, `y`, `ctrl?`, `alt?`, `lines?` | Encodes a pointer or vertical wheel event for a program that requested mouse tracking |
+| `find` | `request` (u32), `needle`, `previous?` | Searches the terminal and scrollback, selects the result and replies with `found` |
+| `copy-output` | | Copies the most recent completed command's output without replacing a manual selection |
 | `copy` | | Asks for `copied` |
 | `colors` | `fg`, `bg`, `palette` (16) | Sets the default colours, `#rrggbb` |
 | `running` | | Asks for `running` |
@@ -35,7 +40,11 @@ the shell. Closing stdin hangs up the shell.
 | `frame` | below | The screen changed; at most one per 8 ms |
 | `title` | `title` | A program set the title |
 | `bell` | | BEL |
-| `copied` | `text` | In reply to `copy` |
+| `copied` | `text` | In reply to `copy` or `copy-output`, empty when unavailable |
+| `found` | `request`, `selected`, `total` | In reply to `find`, with a one-based index from newest to oldest |
+| `status` | `id`, `app`, `title`, `message`, `state`, `kind`, `percent` | A program or job reported its state with OSC 7501 |
+| `progress` | `state`, `percent` | A progress report from OSC 9;4 |
+| `notice` | `title`, `body` | An in-app notification from OSC 9 or OSC 777 |
 | `running` | `program` | In reply to `running`; null at the shell's prompt |
 | `cwd` | `path`, `host` | The shell's folder changed (OSC 7) |
 | `prompt` | | A prompt was drawn (OSC 133 A) |
@@ -44,6 +53,78 @@ the shell. Closing stdin hangs up the shell.
 | `exit` | `code` | The shell exited; the engine is done |
 
 A `frame` has `cols`, `rows`, `full`, `cursor`, `lines`, `scroll` (total rows, first row in view,
-rows in view) and, when set, `ink`, `ground`, `selected` and `marks`. `lines` holds every row when
+rows in view) and, when set, `ink`, `ground`, `selected` `marks` and `mouse`. `lines` holds every row when
 `full`, else the changed ones. Each line is a `y` and `spans`: text `s` at column `x`, `w` cells
-wide, with `fg`, `bg`, `b`, `i`, `u`, `st`, `dim` and `sel` left out when unset.
+wide, with `fg`, `bg`, `b`, `i`, `u`, `underline`, `st`, `dim` and `sel` left out when unset.
+A single underline sets `u`. Other rules also supply `underline` as `double`, `curly`, `dotted`
+or `dashed`. Cell width comes from the terminal. Grapheme clustering (mode 2027) starts on,
+including after a terminal reset. An application may change it.
+
+## Background tabs
+
+Engines start visible. Only a tab behind another tab receives `visibility` with `visible`
+set to false. A window that loses keyboard focus may still be on screen. Keyboard focus
+alone does not suspend frames. Hidden engines continue to process all program output,
+answer terminal queries and report bells, titles, program activity and shell events.
+They also take resizes. They skip extracting and serializing screen frames. Returning to
+the tab schedules a full frame with the current dimensions, even if the cursor did not
+move. The app can show its last retained screen while that update arrives.
+
+## Pointer and focus
+
+Each frame reports `mouse` as `button` or `any` while tracking. Absence restores local selection
+and scrolling. The phases are `down`, `move`, `up`, `hover` and `wheel`. Offsets are relative
+to the grid in pixels using the cell size sent with `resize`. The terminal encoder chooses
+the program's active reporting format. Only `any` takes hover. Shift at press time keeps the
+entire drag local. Wheel messages carry vertical `lines` at the last known grid position.
+Modifiers default to false and the delta to zero. The app reports focus changes for the active
+tab and window. The engine sends terminal focus sequences only while the program requests them.
+
+## Search and command boundaries
+
+A literal search starts at the newest result. Repeating it advances toward older results,
+or newer when `previous` is true. It wraps in both directions. An empty needle releases the
+tracked search. No match, an empty string or more than 1,024 UTF-8 bytes returns zero for both
+counts. The app matches replies by request number and discards superseded replies. Closing
+search clears its highlight but preserves a newer manual selection.
+
+The shell marks prompts (OSC 133 A), the start of command output (C) and completion (D).
+Tracked positions follow wrapping, scrolling and resizing. `select-output` uses the prompt row
+under the pointer. `copy-output` targets the last completed command on the normal screen.
+An unavailable command or an evicted start produces an empty reply. The app writes to the
+clipboard only after a user action with a nonempty result.
+
+## In-app activity
+
+A status carries an empty root ID or a slash-separated job path. `state` is `idle`, `working`,
+`blocked`, `done`, `error` or `clear`. A blocked report may give `kind` as `permission`, `auth`
+or `question`, otherwise it is null. `percent` is 0–100 or null. A child inherits its nearest
+ancestor's app name when absent. Clearing a path removes its descendants as well. Progress
+messages have a separate slot and state `working`, `paused`, `error` or `clear`.
+
+A `command` starts a running indicator even if the process never reports progress.
+A program's own report takes precedence over the indicator. A quick successful result
+can disappear without marking a background tab unread.
+
+The app keeps up to 256 entries per tab. It strips control and direction characters from
+program text. A notice, error, finished task, pause or request can mark a background tab
+unread. A prompt clears unfinished job state. Marking read dismisses finished items and
+notices while leaving live jobs in place. The tab identity comes from Latty. Program output
+cannot approve a request, open a link, send input or trigger a system notification.
+
+### Reporting from a program
+
+[This small example](../scripts/demo/activity.ts) emits OSC 7501 status records and waits
+for a reply on its own stdin. Use stable job IDs, send a complete replacement for each update,
+and encode the message in Base64. A program can clear its state before exiting. For example,
+run the following lines together inside one process.
+
+```sh
+printf '\033]7501;state=working:progress=50:app=example\007'
+printf '\033]7501;id=tests:state=blocked:kind=question:msg=Q29udGludWU/\007'
+printf '\033]7501;state=clear\007'
+```
+
+See the [status reference](https://www.superlogical.com/rex/docs/build/program-status)
+for the wire format. A terminal may ignore these sequences. Always print the actual question
+in the terminal and read the answer in the program.

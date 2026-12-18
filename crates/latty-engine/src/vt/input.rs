@@ -120,13 +120,13 @@ impl Vt {
         }
         let mut how: ffi::GhosttyTerminalScrollViewport = sized_free();
         how.tag = ffi::GhosttyTerminalScrollViewportTag_GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA;
-        how.value.delta = -(whole as isize);
+        how.value.delta = (whole as isize).saturating_neg();
         // SAFETY: a live terminal and a filled tagged union.
         unsafe { ffi::ghostty_terminal_scroll_viewport(self.term, how) };
     }
 
     /// A program asked for the mouse (any tracking mode).
-    fn mouse_tracking(&self) -> bool {
+    pub(super) fn mouse_tracking(&self) -> bool {
         let mut on = false;
         // SAFETY: a live terminal.
         unsafe { ghostty::terminal::mouse_tracking(self.term, &mut on) };

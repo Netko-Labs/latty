@@ -2,7 +2,7 @@
 
 use super::READS;
 
-const HEADERS: [&str; 3] = ["render.h", "screen.h", "terminal.h"];
+const HEADERS: [&str; 4] = ["search.h", "render.h", "screen.h", "terminal.h"];
 
 fn headers() -> String {
     HEADERS
@@ -23,6 +23,7 @@ fn comment<'a>(headers: &'a str, kind: &str) -> Option<&'a str> {
 
 fn c_type(rust: &str) -> String {
     match rust {
+        "usize" => "size_t".into(),
         "u16" => "uint16_t".into(),
         "[GhosttyColorRgb; 256]" => "GhosttyColorRgb[256]".into(),
         other => other.into(),
@@ -38,7 +39,9 @@ fn every_read_takes_the_type_its_header_documents() {
             comment(&headers, kind).unwrap_or_else(|| panic!("{kind} is not in a header"));
         let c = c_type(rust);
         assert!(
-            comment.contains(&format!("type: {c} *")) || comment.contains(&format!("({c})")),
+            comment.contains(&format!("type: {c} *"))
+                || comment.contains(&format!("({c})"))
+                || comment.contains(&format!(": {c}*")),
             "{kind} is read as {c}, but its header says: {comment}"
         );
     }

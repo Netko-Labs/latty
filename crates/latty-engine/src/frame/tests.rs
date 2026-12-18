@@ -1,6 +1,6 @@
 //! Cells joining into spans.
 
-use super::spans::push_cell;
+use super::spans::{Look, Row};
 use crate::protocol::Span;
 
 fn cell(s: &str, x: u16, w: u16) -> Span {
@@ -13,12 +13,16 @@ fn cell(s: &str, x: u16, w: u16) -> Span {
 }
 
 fn row(cells: Vec<Span>) -> Vec<Span> {
-    let mut spans = Vec::new();
-    let mut run = false;
+    let mut row = Row::default();
     for each in cells {
-        push_cell(&mut spans, &mut run, each);
+        let look = Look {
+            flags: u16::from(each.b),
+            ..Look::default()
+        };
+        let letters = each.s.chars().map(u32::from).collect::<Vec<_>>();
+        row.push(each.x, each.w, look, &letters);
     }
-    spans
+    row.spans
 }
 
 #[test]
