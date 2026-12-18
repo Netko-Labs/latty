@@ -11,7 +11,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "types": ["bun"],
-    "lib": ["ESNext"]
+    "lib": ["ESNext"],
+    "jsx": "react-jsx"
   },
-  "include": ["scripts"]
+  "include": ["scripts", "app"]
 }

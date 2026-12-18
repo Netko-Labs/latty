@@ -8,13 +8,23 @@
     "fmt-lint": "biome check . && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
     "fmt-lint:fix": "biome check --fix . && cargo fmt",
     "typecheck": "tsc --noEmit",
-    "test": "cargo test --locked",
-    "check": "bun run typecheck && bun run fmt-lint && bun run test"
+    "test": "bun test app && cargo test --locked",
+    "check": "bun run typecheck && bun run fmt-lint && bun run test",
+    "start": "NODE_ENV=production bun app/main.tsx"
+  },
+  "dependencies": {
+    "@dashi/ui": "file:../dashiOS/packages/dashi-ui",
+    "@mirinjs/metal": "file:../mirin/packages/mirin-metal",
+    "react": "^19.2.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.2.4",
     "@types/bun": "^1.2.0",
+    "@types/react": "^19.2.0",
     "typescript": "^5.9.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.4",
+  "overrides": {
+    "@mirinjs/metal": "file:../mirin/packages/mirin-metal"
+  }
 }
