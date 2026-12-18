@@ -17,7 +17,7 @@ use crate::pty;
 
 /// What the terminal's callbacks reach: the PTY, and what happened.
 pub(crate) struct Hooks {
-    pub(crate) fd: RawFd,
+    pub(crate) writer: pty::Writer,
     pub(crate) title_changed: Cell<bool>,
     pub(crate) bell: Cell<bool>,
     /// The shell named its folder (OSC 7).
@@ -30,7 +30,7 @@ pub(crate) struct Hooks {
 impl Hooks {
     pub(crate) fn new(fd: RawFd) -> Hooks {
         Hooks {
-            fd,
+            writer: pty::Writer::new(fd),
             title_changed: Cell::new(false),
             bell: Cell::new(false),
             pwd_changed: Cell::new(false),
@@ -118,7 +118,7 @@ unsafe extern "C" fn write_pty(
             std::slice::from_raw_parts(data, len),
         )
     };
-    pty::write_all(hooks.fd, bytes);
+    hooks.writer.reply(bytes);
 }
 
 unsafe extern "C" fn title_changed(_t: ffi::GhosttyTerminal, user: *mut c_void) {

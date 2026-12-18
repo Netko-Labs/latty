@@ -12,9 +12,11 @@
 mod frame;
 mod ghostty;
 mod hooks;
+mod inbox;
 mod integration;
 mod keys;
 mod marks;
+mod pace;
 mod protocol;
 mod pty;
 mod selection;
@@ -22,7 +24,7 @@ mod vt;
 
 use std::io::{BufRead, Write};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::{Input, Output};
 
@@ -34,10 +36,6 @@ pub(crate) enum Message {
     /// The app went away (stdin closed).
     Gone,
 }
-
-/// Frames are coalesced to at most one per this long, so a flood of output
-/// (a `cat` of a big file) costs one frame, not thousands.
-const FRAME_EVERY: Duration = Duration::from_millis(8);
 
 struct Options {
     cols: u16,
@@ -103,8 +101,11 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let (tx, rx) = mpsc::channel();
-    if let Err(error) = pty.read_into(tx.clone()) {
+    let (tx, mut inbox) = inbox::Inbox::open();
+    if let Err(error) = pty
+        .start_writer(&mut vt.hooks.writer)
+        .and_then(|_| pty.read_into(tx.clone()))
+    {
         eprintln!("latty-engine: {error}");
         std::process::exit(1);
     }
@@ -124,27 +125,21 @@ fn main() {
     });
 
     let mut out = std::io::stdout().lock();
-    let mut last_frame = Instant::now() - FRAME_EVERY;
+    let mut pace = pace::Pace::new(Instant::now());
     let mut visible = true;
-    let mut pending = true;
     let mut force = true;
     loop {
-        let wait = if pending {
-            FRAME_EVERY.saturating_sub(last_frame.elapsed())
-        } else {
-            Duration::from_secs(3600)
-        };
-        match rx.recv_timeout(wait) {
+        match inbox.next(pace.wait(Instant::now())) {
             Ok(Message::Output(bytes)) => {
-                vt.feed(&bytes);
+                inbox.feed(&mut vt, &bytes);
+                pace.output();
                 // The folder and the command's steps go at once, ahead of the frame that shows them.
                 for message in vt.take_outbox() {
                     send(&mut out, &message);
                 }
-                pending = true;
             }
             Ok(Message::Input(input)) => {
-                pending = true;
+                pace.input();
                 match input {
                     Input::Key {
                         key,
@@ -237,18 +232,19 @@ fn main() {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
-        if pending && last_frame.elapsed() >= FRAME_EVERY {
+        let started = Instant::now();
+        if pace.wait(started).is_zero() {
             if let Some(title) = vt.take_title() {
                 send(&mut out, &Output::Title { title });
             }
             if vt.take_bell() {
                 send(&mut out, &Output::Bell);
             }
-            if visible && let Some(frame) = vt.frame(force) {
+            let frame = if visible { vt.frame(force) } else { None };
+            pace.finish(started, frame.is_some());
+            if let Some(frame) = frame {
                 send(&mut out, &Output::Frame(frame));
             }
-            last_frame = Instant::now();
-            pending = false;
             force = false;
         }
     }

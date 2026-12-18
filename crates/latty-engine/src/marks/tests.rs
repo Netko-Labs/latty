@@ -8,16 +8,22 @@ use crate::vt::Vt;
 fn output_is_cut_after_each_sequence_end() {
     let bytes = b"a\x1b]133;A\x07b\x1b]7;file:///\x1b\\c";
     assert_eq!(
-        pieces(bytes, false),
+        pieces(bytes, false).collect::<Vec<_>>(),
         vec![
             &b"a\x1b]133;A\x07"[..],
             &b"b\x1b]7;file:///\x1b\\"[..],
             &b"c"[..]
         ]
     );
-    assert_eq!(pieces(b"\\rest", true), vec![&b"\\"[..], &b"rest"[..]]);
-    assert_eq!(pieces(b"\\rest", false), vec![&b"\\rest"[..]]);
-    assert!(pieces(b"", false).is_empty());
+    assert_eq!(
+        pieces(b"\\rest", true).collect::<Vec<_>>(),
+        vec![&b"\\"[..], &b"rest"[..]]
+    );
+    assert_eq!(
+        pieces(b"\\rest", false).collect::<Vec<_>>(),
+        vec![&b"\\rest"[..]]
+    );
+    assert!(pieces(b"", false).next().is_none());
 }
 
 /// What zsh with Latty's integration prints around one command.

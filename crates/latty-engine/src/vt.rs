@@ -16,7 +16,6 @@ use crate::ghostty::{self, ffi_generated as ffi};
 use crate::hooks::{self, Hooks};
 use crate::marks::{self, Marks};
 use crate::protocol::Output;
-use crate::pty;
 
 /// A libghostty-vt struct versioned by its `size` field (GHOSTTY_INIT_SIZED).
 macro_rules! sized {
@@ -168,7 +167,7 @@ impl Vt {
         // SAFETY: a live terminal and a live slice; this is the terminal's own doing, not the shell's output.
         unsafe { ffi::ghostty_terminal_vt_write(self.term, erase.as_ptr(), erase.len()) };
         if at_prompt {
-            pty::write_all(self.hooks.fd, b"\x0c");
+            self.hooks.writer.send(b"\x0c");
         }
         self.scroll_to_bottom();
     }
