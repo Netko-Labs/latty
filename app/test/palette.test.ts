@@ -192,6 +192,10 @@ describe("the Terminal's menus", () => {
     canShrink: false,
     actions: {
       copy: noop,
+      copyOutput: noop,
+      find: noop,
+      activity: noop,
+      jumpUnread: noop,
       paste: noop,
       selectAll: noop,
       clear: () => heard.push('clear'),

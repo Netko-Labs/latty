@@ -49,8 +49,9 @@ export function terminalOverlay({
 }: TerminalOverlayInput): ReactNode {
   const { asking } = closing;
   const keys = keymap();
-  const key = (action: 'copy' | 'paste' | 'select-all' | 'clear'): string =>
-    chordLabel(keys.actions[action]);
+  const key = (
+    action: 'copy' | 'copy-output' | 'find' | 'paste' | 'select-all' | 'clear',
+  ): string => chordLabel(keys.actions[action]);
   const question = asking && closeCopy(asking);
   if (asking && question) {
     return (
@@ -74,6 +75,8 @@ export function terminalOverlay({
         onClose={onCloseMenu}
         items={[
           { label: 'Copy', keys: key('copy'), disabled: !selected, onPress: actions.copy },
+          { label: 'Copy Last Output', keys: key('copy-output'), onPress: actions.copyOutput },
+          { label: 'Find in Terminal…', keys: key('find'), onPress: actions.find },
           { label: 'Paste', keys: key('paste'), onPress: actions.paste },
           { label: 'Select All', keys: key('select-all'), onPress: actions.selectAll },
           MENU_SEPARATOR,

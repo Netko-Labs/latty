@@ -88,10 +88,16 @@ function walked(fg: string, bg: string, least: number, step: number): string {
  * ground keeps the palette's own colours, which the palette measures (groundSide).
  */
 export function legibleOn(fg: string, bg: string, least = LEGIBLE): string {
-  if (!HEX.test(fg) || !HEX.test(bg) || contrast(fg, bg) >= least) return fg;
   const key = `${fg}|${bg}|${least}`;
   const known = legible.get(key);
   if (known) return known;
+  if (!HEX.test(fg) || !HEX.test(bg)) return fg;
+  // Keep the cache bounded even when a true-colour program cycles through millions of colours.
+  if (legible.size >= 2048) legible.clear();
+  if (contrast(fg, bg) >= least) {
+    legible.set(key, fg);
+    return fg;
+  }
   const ways = [walked(fg, bg, least, STEP), walked(fg, bg, least, -STEP)];
   const from = hexToOklch(fg).L;
   const reaching = ways

@@ -10,21 +10,22 @@
  * bell flashes the grid's edge in its ink. A tab whose engine went away
  * takes no typing and draws no cursor; the window's notice says so.
  *
- * It reads the screen from the store (store.ts), so a frame re-renders this
- * and the rows that changed, nothing else.
+ * Grid chrome, rows and cursor subscribe to their parts of the screen independently.
  */
 
 import { SPACE, useColors, useDark } from '@dashi/ui';
 import { type Bounds, type KeyDownInfo, type PointerInfo, View } from '@mirinjs/metal';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseInput, MouseRoute } from '../mouse.ts';
 import type { TerminalPalette } from '../palette.ts';
-import { cellAt, scrolledBack } from '../screen.ts';
-import { type ScreenStore, useScreen } from '../store.ts';
+import { cellAt, type Screen, scrolledBack } from '../screen.ts';
+import { type ScreenStore, useScreenPart } from '../store.ts';
 import { TerminalCursor } from './cursor.tsx';
 import { GRID_TOP, MARGIN } from './grid-measures.ts';
 import { SizeNote } from './grid-notes.tsx';
-import { type Cell, Line, lookFor } from './line.tsx';
+import { type Cell, lookFor } from './line.tsx';
 import { Marks, ScrollBar } from './margins.tsx';
+import { Rows } from './rows.tsx';
 
 /** Two presses this close (ms) and this near (cells) count as a double click. */
 const MULTI_CLICK_MS = 400;
@@ -36,6 +37,7 @@ const BELL_EDGE = SPACE.xxs;
 
 export interface GridProps {
   store: ScreenStore;
+  gridFocus?: number;
   /** The tab in front. */
   id: number;
   cell: Cell;
@@ -53,14 +55,32 @@ export interface GridProps {
     clicks: number,
   ): void;
   onWheel(dy: number): void;
+  onMouse?(input: MouseInput): void;
   /** A press on the mark on view row `y`: select that command's output. */
   onMark(y: number): void;
   onContextMenu(x: number, y: number): void;
   onLayout(bounds: Bounds): void;
 }
 
+function gridFacts({ cols, rows, ink, ground, marks, scroll, mouse }: Screen) {
+  return { cols, rows, ink, ground, marks, scroll, mouse };
+}
+
+function sameFacts(a: ReturnType<typeof gridFacts>, b: ReturnType<typeof gridFacts>): boolean {
+  return (
+    a.cols === b.cols &&
+    a.mouse === b.mouse &&
+    a.rows === b.rows &&
+    a.ink === b.ink &&
+    a.ground === b.ground &&
+    a.marks === b.marks &&
+    a.scroll === b.scroll
+  );
+}
+
 export function Grid({
   store,
+  gridFocus = 0,
   id,
   cell,
   palette,
@@ -69,12 +89,13 @@ export function Grid({
   onKeyDown,
   onSelect,
   onWheel,
+  onMouse,
   onMark,
   onContextMenu,
   onLayout,
 }: GridProps) {
   const colors = useColors();
-  const screen = useScreen(store, id);
+  const screen = useScreenPart(store, id, gridFacts, sameFacts);
   // Selected letters are white on the accent's deep tone by night.
   const selectionInk = useDark() ? colors.onSelection : null;
   // One object while nothing it is made of changes, so the rows' memo holds.
@@ -83,22 +104,22 @@ export function Grid({
     [palette, colors.textSelection, screen.ink, screen.ground, selectionInk],
   );
   const grid = useRef<Bounds | null>(null);
+  const [mouse] = useState(() => new MouseRoute());
   const lastPress = useRef({ at: 0, x: -1, y: -1, clicks: 0 });
   const size = useShownSize(screen.cols, screen.rows);
   const flashing = useFlash(bells);
 
   const onPointer = (event: PointerInfo): void => {
-    if (event.phase === 'hover') return;
     const bounds = event.bounds ?? grid.current;
     if (!bounds) return;
-    const at = cellAt(
-      event.x - bounds.x,
-      event.y - bounds.y,
-      cell.width,
-      cell.height,
-      screen.cols,
-      screen.rows,
-    );
+    const position = { x: event.x - bounds.x, y: event.y - bounds.y };
+    const routed = mouse.pointer(screen.mouse, event, position, cell);
+    if (routed !== 'select') {
+      if (routed) onMouse?.(routed);
+      return;
+    }
+    if (event.phase === 'hover') return;
+    const at = cellAt(position.x, position.y, cell.width, cell.height, screen.cols, screen.rows);
     let clicks = 1;
     if (event.phase === 'down') {
       const last = lastPress.current;
@@ -134,22 +155,30 @@ export function Grid({
         onMark={onMark}
       />
       <View
-        testID="terminal-grid"
+        testID="terminal-viewport"
         style={{ flex: 1, position: 'relative', overflow: 'hidden' }}
         onLayout={(bounds) => {
           grid.current = bounds;
           onLayout(bounds);
         }}
-        onKeyDown={onKeyDown}
-        onWheel={(wheel) => onWheel(wheel.dy)}
-        onPointer={onPointer}
       >
-        {screen.lines.map((spans, y) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place on the screen.
-          <Line key={y} spans={spans} look={look} cell={cell} />
-        ))}
+        <Rows store={store} id={id} cell={cell} look={look} columns={screen.cols} />
         {/* A lost shell takes no typing: no cursor invites it. */}
-        {!lost && <TerminalCursor screen={screen} cell={cell} look={look} />}
+        {!lost && <TerminalCursor store={store} id={id} cell={cell} look={look} />}
+        {/* Mounting a raw key target restores the keyboard after a menu or search.
+            Keep it a sibling so focus changes leave the grid and cursor mounted. */}
+        <View
+          key={gridFocus}
+          testID="terminal-grid"
+          style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
+          onKeyDown={onKeyDown}
+          pointerHover={!!screen.mouse}
+          onWheel={(wheel) => {
+            if (screen.mouse && onMouse) onMouse(mouse.wheel(wheel.dy));
+            else onWheel(wheel.dy);
+          }}
+          onPointer={onPointer}
+        />
       </View>
       {scrolledBack(screen.scroll) && (
         <ScrollBar

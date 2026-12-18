@@ -1,57 +1,46 @@
-/**
- * Each tab's screen, kept outside the window's React state: latty-engine
- * sends up to 125 frames a second, and a frame should redraw the rows that
- * changed, not the tab strip and the menus. The grid subscribes to the tab
- * in front (`useScreen`); the window renders only when a tab's name or the
- * tab list changes.
- */
-
-import { useCallback, useSyncExternalStore } from 'react';
+/** One store per session. No background tab can wake this window's visible rows. */
+import { createStore, type Store, useStore } from '@mirinjs/metal/store';
 import { EMPTY_SCREEN, type Screen } from './screen.ts';
 
-export class ScreenStore {
-  #screens = new Map<number, Screen>();
-  #listeners = new Map<number, Set<() => void>>();
+type TabStore = Store<{ screen: Screen }>;
 
-  get(id: number): Screen {
-    return this.#screens.get(id) ?? EMPTY_SCREEN;
+export class ScreenStore {
+  readonly #tabs = new Map<number, TabStore>();
+
+  tab(id: number): TabStore {
+    let tab = this.#tabs.get(id);
+    if (!tab) {
+      tab = createStore({ screen: EMPTY_SCREEN });
+      this.#tabs.set(id, tab);
+    }
+    return tab;
   }
 
-  /** Tab `id`'s screen after `change`; its listeners hear only when it is a new object. */
+  get(id: number): Screen {
+    return this.#tabs.get(id)?.getState().screen ?? EMPTY_SCREEN;
+  }
+
   update(id: number, change: (screen: Screen) => Screen): void {
-    const before = this.get(id);
-    const after = change(before);
-    if (after === before) return;
-    this.#screens.set(id, after);
-    for (const listener of this.#listeners.get(id) ?? []) listener();
+    const tab = this.tab(id);
+    const before = tab.getState().screen;
+    const screen = change(before);
+    if (screen !== before) tab.setState({ screen });
   }
 
   delete(id: number): void {
-    this.#screens.delete(id);
-    this.#listeners.delete(id);
+    this.#tabs.delete(id);
   }
 
   subscribe(id: number, listener: () => void): () => void {
-    const listeners = this.#listeners.get(id) ?? new Set();
-    listeners.add(listener);
-    this.#listeners.set(id, listeners);
-    return () => {
-      listeners.delete(listener);
-    };
+    return this.tab(id).subscribe(listener);
   }
 }
 
-/** Tab `id`'s screen, re-rendering when it changes. */
-export function useScreen(store: ScreenStore, id: number): Screen {
-  return useScreenPart(store, id, (screen) => screen);
-}
-
-/** One part of tab `id`'s screen (whether something is selected), re-rendering only when that part changes. */
-export function useScreenPart<T>(store: ScreenStore, id: number, part: (screen: Screen) => T): T {
-  const subscribe = useCallback(
-    (listener: () => void) => store.subscribe(id, listener),
-    [store, id],
-  );
-  const snapshot = (): T => part(store.get(id));
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+export function useScreenPart<T>(
+  store: ScreenStore,
+  id: number,
+  part: (screen: Screen) => T,
+  equal: (a: T, b: T) => boolean = Object.is,
+): T {
+  return useStore(store.tab(id), ({ screen }) => part(screen), equal);
 }

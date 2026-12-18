@@ -5,12 +5,14 @@ import { type Clipboard, useAppMenus } from '../../platform/index.ts';
 import type { Engine } from '../engine.ts';
 import { terminalMenus } from '../menus.ts';
 import type { Sessions } from '../sessions.ts';
-import { showIndex, stepTab, type Tab, type Tabs } from '../tabs.ts';
+import { jumpUnread, showIndex, stepTab, type Tab, type Tabs } from '../tabs.ts';
 import { FONT_SIZE, stepFontSize } from '../views/line.tsx';
 import type { Closing } from './use-closing.ts';
 
 export interface TerminalMenuActions {
   copy(): void;
+  copyOutput(): void;
+  find(): void;
   paste(): void;
   selectAll(): void;
   clear(): void;
@@ -22,6 +24,8 @@ export interface TerminalMenuInput {
   clipboard: Clipboard;
   /** The grid has a selection: Copy is on. */
   selected: boolean;
+  find(): void;
+  activity(): void;
   tabs: Tabs;
   names: readonly string[];
   front: Tab | undefined;
@@ -39,6 +43,8 @@ export interface TerminalMenuInput {
 export function useTerminalMenus({
   clipboard,
   selected,
+  find,
+  activity,
   tabs,
   names,
   front,
@@ -53,6 +59,8 @@ export function useTerminalMenus({
 }: TerminalMenuInput): TerminalMenuActions {
   const actions: Omit<TerminalMenuActions, 'chord'> = {
     copy: () => engine()?.send({ t: 'copy' }),
+    copyOutput: () => engine()?.send({ t: 'copy-output' }),
+    find,
     paste: () => {
       void clipboard.readText().then((text) => {
         if (text) engine()?.send({ t: 'paste', text });
@@ -69,6 +77,8 @@ export function useTerminalMenus({
     canShrink: stepFontSize(fontSize, -1) !== fontSize,
     actions: {
       ...actions,
+      activity,
+      jumpUnread: () => setTabs(jumpUnread),
       newWindow: () => newWindow(here()),
       newTab: () => sessions.open(here()),
       closeTab: () => front && closing.requestCloseTab(front.id),

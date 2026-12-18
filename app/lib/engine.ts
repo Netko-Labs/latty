@@ -12,6 +12,9 @@ import { type EngineMessage, parseEngineLine } from './screen.ts';
 
 /** What the app sends: crates/latty-engine/src/protocol.rs `Input`. */
 export type EngineInput =
+  | import('./mouse.ts').MouseInput
+  | { t: 'visibility'; visible: boolean }
+  | { t: 'focus'; active: boolean }
   | {
       t: 'key';
       key: string;
@@ -28,6 +31,8 @@ export type EngineInput =
   | { t: 'select'; phase: 'down' | 'move' | 'up'; x: number; y: number; clicks: number }
   | { t: 'select-all' }
   | { t: 'copy' }
+  | { t: 'copy-output' }
+  | { t: 'find'; request: number; needle: string; previous: boolean }
   /** The terminal's ink, ground, and 16 ANSI colors (palette.ts). */
   | { t: 'colors'; fg: string; bg: string; palette: readonly string[] }
   | { t: 'running' }
@@ -54,7 +59,11 @@ export function integrationDir(
   return env.LATTY_INTEGRATION === '0' ? null : join(import.meta.dir, '../../integration');
 }
 
+export type SearchResult = { selected: number; total: number };
+
 export interface Engine {
+  /** Search the terminal's own history. Null if replaced, interrupted or unsupported. */
+  find(needle: string, previous?: boolean): Promise<SearchResult | null>;
   send(input: EngineInput): void;
   /** Hang up the shell (closing the window). */
   stop(): void;
@@ -142,6 +151,8 @@ export function startEngine(
   // Answers to `running` come back in the order the questions went.
   const asking: ((program: string | null) => void)[] = [];
   let open = true;
+  let request = 0;
+  let result: ((found: SearchResult | null) => void) | undefined;
   void (async () => {
     let exited = false;
     try {
@@ -149,13 +160,16 @@ export function startEngine(
         for (const line of lines.push(chunk)) {
           const message = parseEngineLine(line);
           if (message?.t === 'running') asking.shift()?.(message.program);
-          else if (message) {
+          else if (message?.t === 'found') {
+            if (message.request === request) result?.(message);
+          } else if (message) {
             exited ||= message.t === 'exit';
             onMessage(message);
           }
         }
       }
     } catch {}
+    result?.(null);
     for (const answer of asking.splice(0)) answer(null);
     // Hung up on purpose (`stop`): the tab is closing, there is no one to tell.
     if (!exited && open) {
@@ -164,6 +178,20 @@ export function startEngine(
     }
   })();
   const engine: Engine = {
+    find(needle, previous = false) {
+      result?.(null);
+      if (!open) return Promise.resolve(null);
+      request = (request + 1) >>> 0;
+      return new Promise((resolve) => {
+        const timeout = setTimeout(() => result?.(null), 2000);
+        result = (found) => {
+          clearTimeout(timeout);
+          result = undefined;
+          resolve(found);
+        };
+        engine.send({ t: 'find', request, needle, previous });
+      });
+    },
     running() {
       if (!open) return Promise.resolve(null);
       return new Promise((resolve) => {
@@ -190,6 +218,7 @@ export function startEngine(
       }
     },
     stop() {
+      result?.(null);
       if (!open) return;
       open = false;
       try {

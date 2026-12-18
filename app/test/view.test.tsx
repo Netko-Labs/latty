@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type NativeEvent, type NativeTransport, render } from '@mirinjs/metal';
 import { TerminalWindow } from '../lib/views/view.tsx';
-import type { Clipboard } from '../platform/index.ts';
+import { type Clipboard, GridSupport, gridSupport } from '../platform/index.ts';
 import { settle, until } from './support/time.ts';
 
 // A stand-in for latty-engine with the shell integration: on its first resize
@@ -19,6 +19,12 @@ for await (const line of console) {
   if (!line) continue;
   appendFileSync(log, line + "\\n");
   const input = JSON.parse(line);
+  if (input.t === "key" && input.key === "b") {
+    say({t: "command", command: "build"});
+  }
+  if (input.t === "key" && input.key === "s") {
+    say({t: "status", id: "", state: "working", app: "runner", title: "compile", message: "", percent: 12, kind: null});
+  }
   if (input.t === "resize" && !started) {
     started = true;
     say({ t: "cwd", path: "/home/alexk/Developer/dashiOS", host: "" });
@@ -83,13 +89,15 @@ test('one chrome row: the tab is named by its folder, the failed command is mark
   const host = fakeHost();
   const titles: string[] = [];
   const root = render(
-    <TerminalWindow
-      binary={binary}
-      onExit={() => {}}
-      newWindow={() => {}}
-      setTitle={(title) => titles.push(title)}
-      clipboard={clipboard}
-    />,
+    <GridSupport support={gridSupport(host.transport)}>
+      <TerminalWindow
+        binary={binary}
+        onExit={() => {}}
+        newWindow={() => {}}
+        setTitle={(title) => titles.push(title)}
+        clipboard={clipboard}
+      />
+    </GridSupport>,
     host.transport,
   );
   host.emit({
@@ -126,14 +134,62 @@ test('one chrome row: the tab is named by its folder, the failed command is mark
   expect(tree).toContain('dashiOS');
   expect(readLog()).toContain('"t":"resize","cols":98,"rows":21');
 
+  host.emit({ type: 'active', nodeId: 'root', active: false });
+  await until(() => readLog().includes('"t":"focus","active":false'));
+  expect(readLog()).not.toContain('"t":"visibility"');
+  host.emit({ type: 'active', nodeId: 'root', active: true });
+
   // A press on the mark selects that command's output.
   host.emit({ type: 'press', nodeId: node('terminal-mark-0') });
   await until(() => readLog().includes('"t":"select-output","y":0'));
+
+  const type = (key: string) =>
+    host.emit({
+      type: 'keydown',
+      nodeId: node('terminal-grid'),
+      key,
+      text: key,
+      ctrl: false,
+      alt: false,
+      meta: false,
+      shift: false,
+      repeat: false,
+    });
+  type('b');
+  await until(() => titles.at(-1) === 'build');
+  host.emit({ type: 'press', nodeId: node('terminal-activity') });
+  await until(() => host.trees.at(-1)?.includes('Command running') === true);
+  // Typing or using a shortcut must not acknowledge the previous failure.
+  expect(host.trees.at(-1)).toContain('Command exited with 1');
+  host.emit({ type: 'press', nodeId: node('terminal-activity-dismiss') });
+  await until(() => !host.trees.at(-1)?.includes('Command exited with 1'));
+  expect(host.trees.at(-1)).toContain('Command running');
+  host.emit({ type: 'press', nodeId: node('terminal-activity-close') });
+  await until(() => !root.nodeId('terminal-activity-panel'));
+  type('s');
+  await until(() => host.trees.at(-1)?.includes('Running 12%') === true);
+  host.emit({ type: 'press', nodeId: node('terminal-activity') });
+  await until(() => !!root.nodeId('terminal-activity-tab-1'));
+  expect(host.trees.at(-1)).not.toContain('Command running');
+  host.emit({ type: 'press', nodeId: node('terminal-activity-close') });
+  await until(() => !root.nodeId('terminal-activity-panel'));
 
   // A second tab: the tabs take the title bar's own row, each named by its folder.
   host.emit({ type: 'press', nodeId: node('terminal-tab-new') });
   await until(() => root.nodeId('terminal-tab-1') !== undefined);
   expect(root.nodeId('terminal-tabs')).toBeDefined();
+  await until(() => readLog().includes('"t":"visibility","visible":false'));
+  host.emit({ type: 'press', nodeId: node('terminal-activity') });
+  await until(() => root.nodeId('terminal-activity-tab-1') !== undefined);
+  host.emit({ type: 'press', nodeId: node('terminal-activity-tab-1') });
+  await until(() => readLog().includes('"t":"visibility","visible":true'));
+  expect(root.nodeId('terminal-activity-panel')).toBeUndefined();
+  // The strip can switch to another tab while Find is open. Focus must follow it.
+  host.emit({ type: 'press', nodeId: node('terminal-find') });
+  await until(() => root.nodeId('terminal-find-query') !== undefined);
+  host.emit({ type: 'press', nodeId: node('terminal-tab-1') });
+  await until(() => root.nodeId('terminal-find-query') === undefined);
+  await until(() => readLog().split('"t":"visibility","visible":true').length === 3);
   // A strip too narrow for two: the tab in front stays, named, and the other folds into "+1", whose menu lists both.
   host.emit({
     type: 'resize',

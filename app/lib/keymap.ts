@@ -5,6 +5,10 @@ export type KeyAction =
   | 'new-tab'
   | 'close-tab'
   | 'close-window'
+  | 'copy-output'
+  | 'find'
+  | 'activity'
+  | 'jump-unread'
   | 'copy'
   | 'paste'
   | 'select-all'
@@ -34,6 +38,10 @@ const COMMAND: Keymap = {
     'close-tab': command('w'),
     'close-window': command('w', true),
     copy: command('c'),
+    'copy-output': command('c', true),
+    find: command('f'),
+    activity: command('i', true),
+    'jump-unread': command('u', true),
     paste: command('v'),
     'select-all': command('a'),
     clear: command('k'),
@@ -59,6 +67,10 @@ const CONTROL_SHIFT: Keymap = {
     'close-tab': controlShift('w'),
     'close-window': controlShift('q'),
     copy: controlShift('c'),
+    'copy-output': controlShift('o'),
+    find: controlShift('f'),
+    activity: controlShift('i'),
+    'jump-unread': controlShift('u'),
     paste: controlShift('v'),
     'select-all': controlShift('a'),
     clear: controlShift('k'),

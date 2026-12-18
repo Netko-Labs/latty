@@ -16,6 +16,7 @@ export interface Span {
   b?: boolean;
   i?: boolean;
   u?: boolean;
+  underline?: 'double' | 'curly' | 'dotted' | 'dashed';
   st?: boolean;
   dim?: boolean;
   sel?: boolean;
@@ -47,10 +48,13 @@ export interface Frame {
   scroll: [number, number, number];
   /** Something is selected, in view or not. */
   selected: boolean;
+  mouse?: 'button' | 'any';
   marks: Mark[];
 }
 
 export type EngineMessage =
+  | import('./activity.ts').ActivityEvent
+  | { t: 'found'; request: number; selected: number; total: number }
   | { t: 'frame'; frame: Frame }
   | { t: 'title'; title: string }
   | { t: 'bell' }
@@ -80,6 +84,7 @@ export interface Screen {
   ink?: string;
   ground?: string;
   selected: boolean;
+  mouse?: 'button' | 'any';
   marks: Mark[];
 }
 
@@ -93,154 +98,77 @@ export const EMPTY_SCREEN: Screen = {
   marks: [],
 };
 
-const CURSOR_STYLES = new Set(['block', 'bar', 'underline', 'hollow']);
-const HEX = /^#[0-9a-f]{6}$/i;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A span; `at` is the column after the previous one, for an older engine that sent no `x` and `w` (one cell a character). */
-function parseSpan(value: unknown, at: number): Span | null {
-  if (!isRecord(value) || typeof value.s !== 'string') return null;
-  const x = typeof value.x === 'number' ? value.x : at;
-  const w = typeof value.w === 'number' ? value.w : Array.from(value.s).length;
-  const span: Span = { s: value.s, x, w };
-  if (typeof value.fg === 'string') span.fg = value.fg;
-  if (typeof value.bg === 'string') span.bg = value.bg;
-  for (const flag of ['b', 'i', 'u', 'st', 'dim', 'sel'] as const) {
-    if (value[flag] === true) span[flag] = true;
-  }
-  return span;
-}
-
-function parseSpans(values: unknown[]): Span[] {
-  const spans: Span[] = [];
-  for (const value of values) {
-    const last = spans[spans.length - 1];
-    const span = parseSpan(value, last ? last.x + last.w : 0);
-    if (span) spans.push(span);
-  }
-  return spans;
-}
-
-function parseMarks(value: unknown): Mark[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((mark) =>
-    isRecord(mark) && typeof mark.y === 'number'
-      ? [{ y: mark.y, failed: mark.failed === true }]
-      : [],
-  );
-}
-
-function parseFrame(value: Record<string, unknown>): Frame | null {
-  const { cols, rows, full, cursor, lines, scroll } = value;
-  if (
-    typeof cols !== 'number' ||
-    typeof rows !== 'number' ||
-    !isRecord(cursor) ||
-    !Array.isArray(lines)
-  )
-    return null;
-  const style =
-    typeof cursor.style === 'string' && CURSOR_STYLES.has(cursor.style)
-      ? (cursor.style as Cursor['style'])
-      : 'block';
-  const parsedLines = lines.flatMap((line) => {
-    if (!isRecord(line) || typeof line.y !== 'number' || !Array.isArray(line.spans)) return [];
-    return [{ y: line.y, spans: parseSpans(line.spans) }];
-  });
-  const [top, shown, total]: unknown[] = Array.isArray(scroll) && scroll.length === 3 ? scroll : [];
-  const bar: [number, number, number] =
-    typeof top === 'number' && typeof shown === 'number' && typeof total === 'number'
-      ? [top, shown, total]
-      : [0, 0, 0];
-  return {
-    cols,
-    rows,
-    full: full === true,
-    ...(typeof value.ink === 'string' && HEX.test(value.ink) ? { ink: value.ink } : {}),
-    ...(typeof value.ground === 'string' && HEX.test(value.ground) ? { ground: value.ground } : {}),
-    cursor: {
-      x: typeof cursor.x === 'number' ? cursor.x : 0,
-      y: typeof cursor.y === 'number' ? cursor.y : 0,
-      visible: cursor.visible === true,
-      style,
-    },
-    lines: parsedLines,
-    scroll: bar,
-    selected: value.selected === true,
-    marks: parseMarks(value.marks),
-  };
-}
-
-/** One line from latty-engine, or null if it isn't one it would send. */
-export function parseEngineLine(line: string): EngineMessage | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!isRecord(value)) return null;
-  switch (value.t) {
-    case 'frame': {
-      const frame = parseFrame(value);
-      return frame ? { t: 'frame', frame } : null;
-    }
-    case 'title':
-      return typeof value.title === 'string' ? { t: 'title', title: value.title } : null;
-    case 'bell':
-      return { t: 'bell' };
-    case 'copied':
-      return typeof value.text === 'string' ? { t: 'copied', text: value.text } : null;
-    case 'exit':
-      return typeof value.code === 'number' ? { t: 'exit', code: value.code } : null;
-    case 'running':
-      return value.program === null || typeof value.program === 'string'
-        ? { t: 'running', program: value.program }
-        : null;
-    case 'cwd':
-      return typeof value.path === 'string'
-        ? { t: 'cwd', path: value.path, host: typeof value.host === 'string' ? value.host : '' }
-        : null;
-    case 'prompt':
-      return { t: 'prompt' };
-    case 'command':
-      return { t: 'command', command: typeof value.command === 'string' ? value.command : '' };
-    case 'done':
-      return { t: 'done', code: typeof value.code === 'number' ? value.code : null };
-    default:
-      return null;
-  }
-}
+export { parseEngineLine } from './decode.ts';
 
 /** The screen after a frame: changed rows replaced, the grid resized when its size changed. */
 export function applyFrame(screen: Screen, frame: Frame): Screen {
   const resized = frame.cols !== screen.cols || frame.rows !== screen.rows;
-  const lines =
-    resized || frame.full
-      ? Array.from({ length: frame.rows }, (_, y) => (resized ? [] : (screen.lines[y] ?? [])))
-      : [...screen.lines];
-  for (const line of frame.lines) {
-    if (line.y >= 0 && line.y < frame.rows) lines[line.y] = line.spans;
+  let lines = resized ? Array.from({ length: frame.rows }, (): Span[] => []) : screen.lines;
+  for (const { y, spans } of frame.lines) {
+    if (y < 0 || y >= frame.rows || sameRow(lines[y], spans)) continue;
+    if (lines === screen.lines) lines = lines.slice();
+    lines[y] = spans;
   }
-  const colors = {
-    ...(frame.ink ? { ink: frame.ink } : {}),
-    ...(frame.ground ? { ground: frame.ground } : {}),
-  };
-  // The marks keep their identity while they don't move, so the margin doesn't redraw.
   const marks = sameMarks(screen.marks, frame.marks) ? screen.marks : frame.marks;
+  const scroll = screen.scroll.every((value, i) => value === frame.scroll[i])
+    ? screen.scroll
+    : frame.scroll;
+  const was = screen.cursor;
+  const now = frame.cursor;
+  const cursor =
+    was.x === now.x && was.y === now.y && was.style === now.style && was.visible === now.visible
+      ? was
+      : now;
+  if (
+    lines === screen.lines &&
+    marks === screen.marks &&
+    scroll === screen.scroll &&
+    cursor === screen.cursor &&
+    screen.selected === frame.selected &&
+    screen.mouse === frame.mouse &&
+    screen.ink === frame.ink &&
+    screen.ground === frame.ground
+  )
+    return screen;
   return {
     cols: frame.cols,
     rows: frame.rows,
     lines,
-    cursor: frame.cursor,
-    scroll: frame.scroll,
+    cursor,
+    scroll,
     selected: frame.selected,
+    ...(frame.mouse ? { mouse: frame.mouse } : {}),
     marks,
-    ...colors,
+    ...(frame.ink ? { ink: frame.ink } : {}),
+    ...(frame.ground ? { ground: frame.ground } : {}),
   };
+}
+
+/** A TUI often rewrites an entire rectangle even when only a counter or cursor changed. */
+function sameRow(old: readonly Span[] | undefined, next: readonly Span[]): boolean {
+  if (!old || old.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const a = old[i];
+    const b = next[i];
+    if (
+      !a ||
+      !b ||
+      a.s !== b.s ||
+      a.x !== b.x ||
+      a.w !== b.w ||
+      a.fg !== b.fg ||
+      a.bg !== b.bg ||
+      a.b !== b.b ||
+      a.i !== b.i ||
+      a.u !== b.u ||
+      a.underline !== b.underline ||
+      a.st !== b.st ||
+      a.dim !== b.dim ||
+      a.sel !== b.sel
+    )
+      return false;
+  }
+  return true;
 }
 
 function sameMarks(a: readonly Mark[], b: readonly Mark[]): boolean {
@@ -277,6 +205,15 @@ export function cellAt(
   return { x: clamp(Math.floor(x / cellWidth), cols), y: clamp(Math.floor(y / cellHeight), rows) };
 }
 
+const clusters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** A flag, an emoji with a variation selector and a ZWJ family are each one cell cluster. */
+export function singleCluster(text: string): boolean {
+  if (text.length <= 1) return text.length === 1;
+  if (/^[ -~]+$/.test(text)) return false;
+  return clusters.segment(text).containing(0)?.segment === text;
+}
+
 /**
  * What is drawn at column `x` of a row: the span over it and that cell's
  * text (a whole span when it is one character two cells wide), so the
@@ -285,9 +222,11 @@ export function cellAt(
 export function cellText(spans: readonly Span[], x: number): { span: Span; text: string } | null {
   const span = spans.find((each) => x >= each.x && x < each.x + each.w);
   if (!span) return null;
-  const chars = Array.from(span.s);
-  // A run is one character a cell; anything else is one cell or one wide character.
-  const text = chars.length === span.w ? (chars[x - span.x] ?? '') : span.s;
+  // Only a two-column run can be confused with a two-scalar wide cluster.
+  const text =
+    span.w === 1 || (span.w === 2 && singleCluster(span.s))
+      ? span.s
+      : ((span.s.length === span.w ? span.s[x - span.x] : Array.from(span.s)[x - span.x]) ?? '');
   return text.trim() === '' ? null : { span, text };
 }
 
