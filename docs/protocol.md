@@ -108,8 +108,12 @@ can disappear without marking a background tab unread.
 
 The app keeps up to 256 entries per tab. It strips control and direction characters from
 program text. A notice, error, finished task, pause or request can mark a background tab
-unread. A prompt clears unfinished job state. Marking read dismisses finished items and
-notices while leaving live jobs in place. The tab identity comes from Latty. Program output
+unread. An identical job report refreshes its place in the list without bringing back
+an acknowledged alert. Separate command results, bells and notices can each mark a tab
+unread even when their text matches. Jump to latest unread uses the newest unresolved alert
+across all tabs. Clearing one job preserves the order of the remaining alerts. A prompt clears
+unfinished job state. Marking read dismisses finished items and notices while leaving live
+jobs in place. The tab identity comes from Latty. Program output
 cannot approve a request, open a link, send input or trigger a system notification.
 
 ### Reporting from a program
