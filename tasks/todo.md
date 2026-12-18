@@ -6,15 +6,20 @@
 - [x] Every read typed, and held to the headers by a test
 - [x] zsh and bash driven end to end
 - [x] CI written
-- [ ] CI green on all four runners (needs the repository pushed)
+- [x] CI green on all four runners
 
 ## 2. App
 
-- [ ] Move `packages/shell/apps/terminal` here, without `apps/kit` and `src/shared`
-- [ ] Platform layer: ⌘ on macOS, Ctrl+Shift on Linux, ❖ on Dashi; menus, clipboard, notifications
-- [ ] Own theme, and a bundled monospace font with bold and italic
-- [ ] Bake in `NODE_ENV=production`: React's development build grew Bun to 7 GB in a minute
-- [ ] Dashi ships Latty as its Terminal; `dashi-term` and `libghostty-vt.spec` go
+- [x] Move `packages/shell/apps/terminal` here, without `apps/kit` and `src/shared`
+- [x] Platform layer (`app/platform`): the window, the clipboard and Dark Mode from mirin; ⌘ on
+      macOS with its native menu, Ctrl+Shift on Linux
+- [ ] Try it on Linux: nothing in `app/` has run there
+- [ ] On Dashi: publish the menus on its menus socket (❖ keys are the shell's), then Dashi ships
+      Latty as its Terminal; `dashi-term`, `apps/terminal` and `libghostty-vt.spec` go
+- [ ] A look of its own, without `@dashi/ui`; a bundled monospace font with bold and italic
+- [ ] Bake in `NODE_ENV=production` (`bun start` sets it): React's development build grew Bun to
+      7 GB in a minute
+- [ ] The moved files' comments still speak of Dashi's design rules in places
 
 ## 3. Drawing
 
