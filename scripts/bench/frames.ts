@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { engineBinary } from '../../app/lib/engine.ts';
 import { applyFrame, EMPTY_SCREEN, type Frame, parseEngineLine } from '../../app/lib/screen.ts';
 
-/** Record a real 172×43 PTY at rest, independent of the engine's 8 ms chunk boundaries. */
+/** Record a real 172×43 PTY at rest, independent of the engine's frame boundaries. */
 async function capture(pass: number): Promise<Frame> {
   const engine = engineBinary();
   if (!engine) throw new Error('Build latty-engine first');

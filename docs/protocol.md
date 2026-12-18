@@ -37,7 +37,7 @@ the shell. Closing stdin hangs up the shell.
 
 | `t` | Fields | When |
 | --- | --- | --- |
-| `frame` | below | The visible screen changed. The frame clock normally leaves 8 ms between starts. |
+| `frame` | below | The visible screen changed. The frame clock normally leaves 1/120 second between starts. |
 | `title` | `title` | A program set the title |
 | `bell` | | BEL |
 | `copied` | `text` | In reply to `copy` or `copy-output`, empty when unavailable |
@@ -54,7 +54,10 @@ the shell. Closing stdin hangs up the shell.
 
 ### Scheduling and flow control
 
-The engine measures its 8 ms interval from the start of frame work. A key that leaves
+The engine measures 1/120 second from the start of frame work. It uses a fresh
+deadline after a late wake. While waiting it can combine further output. This
+limits how far screen production can run ahead on a 120 Hz display. The resulting
+frame rate can be lower, especially when the OS wakes the engine late. A key that leaves
 the screen unchanged can receive its echo immediately after an idle period. Repeated PTY
 events still share a frame slot. Before reporting an exit, the engine can flush one final
 visible frame. No new wire fields are required.

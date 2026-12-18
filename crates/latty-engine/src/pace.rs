@@ -1,8 +1,11 @@
 //! Rate-limit real screen work. Account for the time spent extracting
-//! and sending a frame, so an 8 ms budget can serve a 120 Hz stream.
+//! and sending a frame. Keep at most one new frame per 120 Hz interval.
 use std::time::{Duration, Instant};
 
-const INTERVAL: Duration = Duration::from_millis(8);
+// Rounding this down to 8 ms lets the producer run at 125 Hz. At a
+// steady 120 Hz that can leave older frames waiting to be presented.
+// Rebase after a late wake instead of submitting catch-up frames.
+const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 120);
 
 pub(crate) struct Pace {
     last: Instant,
@@ -66,8 +69,25 @@ mod tests {
         pace.input();
         assert_eq!(
             pace.wait(key + Duration::from_millis(2)),
-            Duration::from_millis(6)
+            INTERVAL - Duration::from_millis(2)
         );
+    }
+
+    #[test]
+    fn an_early_update_waits_and_a_late_one_does_not_advance_the_next_deadline() {
+        let start = Instant::now();
+        let mut pace = Pace::new(start);
+        pace.finish(start, true);
+        pace.output();
+        let early = start + Duration::from_millis(8);
+        assert_eq!(pace.wait(early), Duration::from_nanos(333_333));
+        let late = start + Duration::from_millis(10);
+        assert!(pace.wait(late).is_zero());
+        pace.finish(late, true);
+        pace.output();
+        // Time spent extracting and sending is already part of the interval.
+        let sent = late + Duration::from_millis(3);
+        assert_eq!(pace.wait(sent), INTERVAL - Duration::from_millis(3));
     }
 
     #[test]
