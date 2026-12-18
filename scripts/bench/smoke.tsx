@@ -1,5 +1,8 @@
 /** Real PTY → engine → React → Metal host, with deterministic simulated input.
  * NODE_ENV=production bun scripts/bench/smoke.tsx /path/to/mirin-metal-host */
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type NativeTransport, render, spawnNativeHost } from '@mirinjs/metal';
 import { engineBinary } from '../../app/lib/engine.ts';
 import { TerminalWindow } from '../../app/lib/views/view.tsx';
@@ -8,13 +11,11 @@ import { flavor, GridSupport, gridSupport, MenuHostContext } from '../../app/pla
 const binary = Bun.argv[2];
 const engine = engineBinary();
 if (!binary || !engine) throw new Error('Build both the Metal host and latty-engine first');
-const fixture = [
-  '\x1b]133;A\x07$ \x1b]133;B\x07test\r\n\x1b]133;C;cmdline_url=test\x07',
-  'first match\r\nsecond match 界 👩‍💻\r\n\x1b]133;D;0\x07',
-  '\x1b]7501;state=working:progress=45:app=runner\x07',
-  '\x1b]7501;id=worker:state=blocked:kind=permission:msg=QXBwbHk/\x07',
-  '\x1b]9;4;1;52\x07',
-].join('');
+// Additional tabs open a controlled, inert PTY instead of a login shell.
+process.env.SHELL = '/bin/cat';
+process.env.LATTY_INTEGRATION = '0';
+const scratch = await mkdtemp(join(tmpdir(), 'latty-smoke-'));
+const token = join(scratch, 'background');
 const host = spawnNativeHost(binary, {
   title: 'Latty · integration test',
   width: 760,
@@ -76,14 +77,7 @@ const root = render(
             return true;
           },
         }}
-        firstCommand={[
-          process.execPath,
-          '-e',
-          `process.stdin.setRawMode(true);
-        process.stdin.on("data", (data) => { if (data.toString() === "q") process.stdout.write("key arrived"); });
-        process.stdout.write(${JSON.stringify(fixture)});
-        setTimeout(()=>process.exit(0),15000)`,
-        ]}
+        firstCommand={[process.execPath, join(import.meta.dir, 'smoke-program.ts'), token]}
         newWindow={() => {
           throw new Error('unexpected window');
         }}
@@ -127,7 +121,7 @@ const contains = (text: string) => seen.some((line) => line.includes(text));
 const timeout = setTimeout(() => {
   host.close();
   throw new Error('Integration check timed out');
-}, 14000);
+}, 26000);
 try {
   await until(
     'grid',
@@ -180,10 +174,26 @@ try {
   await until('selection', () => copied.includes('$ test'));
   if (scenes.grid === scenes.activity || scenes.first === scenes.second)
     throw new Error('Unchanged scene');
+  click('tab-new');
+  await until('second tab', () => !!root.nodeId('terminal-tab-1'));
+  await Bun.write(token, 'ready');
+  await until('unread', () => contains('1 unread'));
+  click('activity');
+  await until('request', () => !!root.nodeId('terminal-activity-tab-1') && contains('Retry?'));
+  if (contains('hidden update') || contains('answer arrived'))
+    throw new Error('A hidden row or an unrequested answer reached the grid');
+  click('activity-close');
+  await until('dismissed', () => !root.nodeId('terminal-activity-panel'));
+  host.simulate({ kind: 'key', keystroke: flavor() === 'linux' ? 'ctrl-shift-u' : 'cmd-shift-u' });
+  await until('restored', () => contains('hidden update'));
+  if (contains('answer arrived')) throw new Error('Visiting a tab answered its question');
+  host.simulate({ kind: 'key', keystroke: 'y' });
+  await until('answered', () => contains('answer arrived'));
   console.log(JSON.stringify({ commits: seen.length, scenes }));
 } finally {
   clearTimeout(timeout);
   root.unmount();
   host.close();
   await exited.promise;
+  await rm(scratch, { recursive: true, force: true });
 }

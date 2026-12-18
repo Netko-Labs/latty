@@ -27,7 +27,10 @@ of each run's nearest-rank p50 and p95 as JSON. Its arguments after the binaries
 count and samples per workload. Use an even sample count of at least four. The smoke test
 launches a real PTY and drives a window through Activity, Find, command copying, keyboard
 input and drag selection. Closing Activity must keep the viewport and send no replacement
-text grids. Its program writes a fixed fixture and does not read the user's shell history or clipboard.
+text grids. In a second tab, it waits for a background request, inspects it, then jumps to
+the original tab. Only an explicit key press may answer the question. The test uses its own
+[program](../scripts/bench/smoke-program.ts), a second PTY running `/bin/cat` and an
+in-memory clipboard. Neither tab runs a user shell or reads shell history.
 
 To keep the raw data for inspection, run the steps separately.
 
