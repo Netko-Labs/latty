@@ -13,6 +13,7 @@
     clippy::pedantic
 )]
 pub(crate) mod ffi_generated;
+pub(crate) mod packed;
 #[cfg(test)]
 mod tests;
 
@@ -67,6 +68,7 @@ reads! {
         rows: u16 = GhosttyRenderStateData_GHOSTTY_RENDER_STATE_DATA_ROWS;
     }
     row: GhosttyRenderStateRowIterator, ghostty_render_state_row_get {
+        raw_cells: GhosttyCellsView = GhosttyRenderStateRowData_GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW;
         selection: GhosttyRenderStateRowSelection = GhosttyRenderStateRowData_GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION;
         cells: GhosttyRenderStateRowCells = GhosttyRenderStateRowData_GHOSTTY_RENDER_STATE_ROW_DATA_CELLS;
     }

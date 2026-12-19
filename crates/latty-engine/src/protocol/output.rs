@@ -149,7 +149,7 @@ pub(crate) struct Line {
 /// `#rrggbb`; absent means the terminal's default.
 #[derive(Debug, Serialize, Default, Clone, PartialEq)]
 pub(crate) struct Span {
-    pub s: String,
+    pub s: smol_str::SmolStr,
     pub x: u16,
     pub w: u16,
     #[serde(skip_serializing_if = "Option::is_none")]

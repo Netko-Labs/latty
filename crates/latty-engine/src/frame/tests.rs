@@ -22,7 +22,7 @@ fn row(cells: Vec<Span>) -> Vec<Span> {
         let letters = each.s.chars().map(u32::from).collect::<Vec<_>>();
         row.push(each.x, each.w, look, &letters);
     }
-    row.spans
+    row.finish()
 }
 
 #[test]
