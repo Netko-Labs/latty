@@ -31,6 +31,8 @@
 - [x] Capture a real PTY and compare driver, host and engine costs in [the replay](../docs/performance.md)
 - [x] Measure the real app against [four other terminals](../docs/terminals.md), including
       visible acknowledgments, sustained output and resource use
+- [x] Compare the [compiled driver and 120 Hz process costs](../docs/benchmarks/resources.md)
+      using the same PTY inputs on both grids
 
 ## 4. Features libghostty-vt already has the API for
 

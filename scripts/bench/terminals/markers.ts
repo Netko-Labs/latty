@@ -27,7 +27,11 @@ function indexOfTimes(data: unknown, width: number, limit: number): Map<number, 
   return times;
 }
 
-export function visualSeries(trial: unknown): Series {
+/** Aligned to the original writes so a missed marker never moves a later
+ * update into its slot. Collect only when building the interactive report. */
+export type Traces = Partial<Record<'fast' | 'screen', (number | null)[]>>;
+
+export function visualSeries(trial: unknown, traces?: Traces): Series {
   const { count, frames, cases, display } = object(trial);
   const n = positive(count),
     length = positive(frames);
@@ -51,6 +55,11 @@ export function visualSeries(trial: unknown): Series {
     ['screen', offset + length, length, 60],
     ['fast', offset + length * 2, fast, 120],
   ] as const) {
+    let trace: (number | null)[] | undefined;
+    if (traces && (name === 'fast' || name === 'screen')) {
+      trace = [];
+      traces[name] = trace;
+    }
     const phase = object(object(cases)[name]);
     const data = object(phase.data);
     if (hz && data.hz !== hz) throw new Error('Unexpected target rate');
@@ -67,11 +76,16 @@ export function visualSeries(trial: unknown): Series {
       if (at > end || at < (sent[i - 1] ?? 0)) throw new Error('Inconsistent PTY clock');
       const visible = presented.get(id);
       if (hz && i > 0) intervals.push(ms * (at - (begins[i - 1] ?? 0)));
-      if (!visible && hz) continue;
+      if (!visible && hz) {
+        trace?.push(null);
+        continue;
+      }
       const origin = hz ? at : posted.get(id);
       if (!origin || !visible || origin > at || at > visible)
         throw new Error('Missing key acknowledgment or inconsistent presentation time');
-      delays.push(ms * (visible - origin));
+      const delay = ms * (visible - origin);
+      delays.push(delay);
+      trace?.push(delay);
       if (!hz) {
         toPty.push(ms * (at - origin));
         echo.push(ms * (visible - at));

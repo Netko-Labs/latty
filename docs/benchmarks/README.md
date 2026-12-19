@@ -6,6 +6,76 @@ Each [archived run](macos-2026-12-18.ndjson) begins with the configuration and
 binary digests, followed by one record per launch. Use the [interactive report](../terminals.html)
 to see how much the measurements varied between launches.
 
+## CPU, memory and 120 Hz on 19 December
+
+The [new measurements](resources.md) compare the original app on Bun 1.4
+and 1.5, the updated source and the compiled driver. The
+[interactive comparison](resources.html) includes a separate run against
+four native terminals on both grids. It can show per-process costs,
+individual launches and every scheduled full-screen marker. The tables
+below refer to the earlier desktop study.
+
+## Reproduce the desktop runs
+
+Use a quiet macOS session. See [desktop setup](../terminals.md#reproduce)
+for capture and targeted key permissions.
+
+The original sources are Latty `8e7c1e7` and Mirin `350d7b01`. Build these
+in a separate directory containing the sibling checkouts. Keep the earlier
+`app`, `node_modules`, Rust engine and Rust host together. The updated
+builds use Latty `d327b8b` and Mirin `10d9d709` with Dashi UI from
+`c2d10ed0`. The package locks resolve React 19.3.1 and react-reconciler 0.33.0.
+Both engines link the pinned libghostty-vt 1.1.0. We used Rust 1.99.0.
+These trials predate a macOS fix that cancels a delayed activation
+notification on close. A new build can have different executable hashes.
+Use the report generator in the current checkout for the final step.
+
+Run the [build instructions](../../README.md#build) in both directories.
+Use Bun 1.4.0 for installing the old source tree and Bun 1.5.0 for the
+current tree. The benchmark itself runs with Bun 1.5.0. Set `BEFORE` to
+the directory containing the earlier `latty` and `mirin` folders, `BUN14`
+to the earlier Bun executable and `APPS` to the directory containing
+the [four macOS app bundles](../terminals.md). From the updated Latty checkout run
+
+```sh
+bun install --frozen-lockfile
+bun run build:app
+cargo build --release --locked --example terminal_probe
+export LATTY_PRIOR_BUN="$BUN14"
+export LATTY_BASE_APP="$BEFORE/latty/app/main.tsx"
+export LATTY_BASE_ENGINE="$BEFORE/latty/target/release/latty-engine"
+export LATTY_BASE_HOST="$BEFORE/mirin/crates/mirin-metal/target/release/mirin-metal-host"
+export LATTY_ENGINE="$PWD/target/app/latty-engine"
+export LATTY_METAL_HOST="$PWD/target/app/mirin-metal-host"
+unset LATTY_AOT LATTY_BASE_AOT
+out=$(mktemp -d)
+for run in cost-wide cost-small field-wide field-small; do
+  if [ "${run#*-}" = wide ]; then
+    export LATTY_BENCH_SIZE=1386x840 LATTY_RIO_WIDTH=1384 LATTY_RIO_HEIGHT=700
+    cols=172 rows=43
+  else
+    unset LATTY_BENCH_SIZE LATTY_RIO_WIDTH LATTY_RIO_HEIGHT
+    cols=93 rows=23
+  fi
+  if [ "${run%-*}" = cost ]; then
+    bun scripts/bench/terminals.ts --visual --steady --resources \
+      --cols="$cols" --rows="$rows" --rounds=4 --terminals=prior,base,latty,aot \
+      --out="$out/$run.json"
+  else
+    bun scripts/bench/terminals.ts --visual --steady --apps="$APPS" \
+      --cols="$cols" --rows="$rows" --rounds=6 \
+      --terminals=base,aot,ghostty,alacritty,wezterm,rio --out="$out/$run.json"
+  fi
+done
+bun scripts/bench/terminals/resources.ts "$out/report.html" \
+  "$out/cost-wide.json" "$out/cost-small.json" "$out/field-wide.json" "$out/field-small.json"
+```
+
+To recover from an interruption, repeat that command with `--resume`.
+The runner checks executable hashes, driver sources, display, workload
+and order. Run `bun scripts/bench/terminals/resources.ts --check` to
+check the published chart against the archived trials.
+
 ## Time to show a full screen
 
 A terminal can show fewer frames and still have a short median delay among

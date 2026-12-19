@@ -147,9 +147,10 @@ test('a 120 Hz marker gets one frame only within 8.33 ms of its own write', () =
         ? [id, id * 100 + (id === 62 ? 18 : 19), id * 100 + 40]
         : [id ?? 0, time ?? 0, arrival ?? 0],
     );
-  const test = run.cases.fast;
-  Object.assign(test.stats, { footprintByProcessMiB: [2] });
-  const result = visualSeries(run);
+  Object.assign(run.cases.fast.stats, { footprintByProcessMiB: [2] });
+  const traces: { fast?: (number | null)[] } = {};
+  const result = visualSeries(run, traces);
+  expect(traces.fast?.slice(0, 4)).toEqual([8, 9, null, 20]);
   expect(result.fastSeen?.[0]).toBeCloseTo((100 * 35) / 36);
   expect(result.fastWithin?.[0]).toBeCloseTo((100 * 2) / 36);
   expect(result.fastOneFrameWithin?.[0]).toBeCloseTo(100 / 36);

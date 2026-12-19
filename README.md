@@ -29,7 +29,9 @@ hosts get individual styled views. See the [replay instructions](docs/performanc
 
 The [terminal comparison](docs/terminals.html) measures typing, sustained output, redraws,
 CPU time and memory across Latty, Ghostty, Alacritty, Rio and WezTerm. See the
-[method and raw measurements](docs/terminals.md) to reproduce the run.
+[method and raw measurements](docs/terminals.md) to reproduce the run. The
+[120 Hz comparison](docs/benchmarks/resources.html) separates the Bun upgrade, rendering
+changes and compiled driver on both terminal sizes.
 
 ## Build
 
@@ -61,6 +63,8 @@ Keep the three executables and the `integration` directory together. You can mov
 the folder. The same host and engine overrides work in both builds.
 
 Use `bun start` for editing the source. Rebuild the compiled folder after changes.
+With zsh installed, run `bun scripts/bench/compiled.ts` in a desktop session to check
+the moved app, its shell integration and the command supplied with `-e`.
 
 ## Using the terminal
 
