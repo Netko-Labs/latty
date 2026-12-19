@@ -3,11 +3,17 @@
  */
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { arch, release } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { digest, driver } from './terminals/builds.ts';
+import {
+  buildMeter,
+  buildObserver,
+  counterSource,
+  observerSource,
+} from './terminals/instruments.ts';
 import { checkedMeasurements, headline, resumeTrials, summarize } from './terminals/metrics.ts';
-import { binary, order, PROBE, program, ROOT } from './terminals/programs.ts';
+import { binary, order, PROBE, program } from './terminals/programs.ts';
 import { trial } from './terminals/trial.ts';
 
 const { values } = parseArgs({
@@ -64,35 +70,8 @@ const mode = [
 ]
   .filter(Boolean)
   .join(' ');
-let meter: string | undefined;
-const counterSource = join(import.meta.dir, 'terminals/usage.c');
-if (values.resources) {
-  meter = join(ROOT, 'target/release/latty-process-usage');
-  const built = Bun.spawnSync(
-    ['/usr/bin/xcrun', 'clang', '-O2', '-Wall', '-Wextra', '-Werror', counterSource, '-o', meter],
-    { stderr: 'inherit' },
-  );
-  if (!built.success) throw new Error('Cannot build the macOS resource sampler');
-}
-let observer: string | undefined;
-if (mode.includes('visual')) {
-  observer = join(ROOT, 'target/release/latty-window-observer');
-  const built = Bun.spawnSync(
-    [
-      '/usr/bin/xcrun',
-      'swiftc',
-      '-O',
-      '-parse-as-library',
-      '-target',
-      `${arch() === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos14.0`,
-      join(import.meta.dir, 'terminals/observe.swift'),
-      '-o',
-      observer,
-    ],
-    { stdout: 'inherit', stderr: 'inherit' },
-  );
-  if (!built.success) throw new Error('Cannot build the window observer');
-}
+const meter = values.resources ? buildMeter() : undefined;
+const observer = mode.includes('visual') ? buildObserver() : undefined;
 const stamp = () => new Date().toISOString();
 const builds: Record<string, unknown> = {};
 for (const { name, exe, latty, version, bounds } of binaries.values()) {
@@ -123,9 +102,7 @@ const report = {
   builds,
   probe: await digest(PROBE),
   ...(meter ? { counterSource: await digest(counterSource) } : {}),
-  ...(observer
-    ? { observerSource: await digest(join(import.meta.dir, 'terminals/observe.swift')) }
-    : {}),
+  ...(observer ? { observerSource: await digest(observerSource) } : {}),
   arch: arch(),
   mode,
   cols,

@@ -100,8 +100,13 @@ the 120 Hz workload. CPU stays in ms/s, memory in MiB.
 With the wide window idle after the test, compiled Latty used 2.5 ms/s,
 about 0.25% of one core. Its footprint dropped by 112.5 MiB when output
 stopped, although RSS stayed near 164 MiB. Both readings remained above
-the opening sample. A five-second cooldown cannot establish long-term
-memory growth.
+the opening sample.
+
+The [longer check](../performance.md#memory-after-repeated-output) kept
+the same window open for eight 120 Hz bursts. After the final burst,
+physical footprint fell from 214.1 to 134.9 MiB in five seconds and to
+102.1 MiB after a minute. RSS stayed close to 165 MiB. The interactive
+report shows both curves under **Memory after eight bursts at 120 Hz**.
 
 ## What reached the compositor
 

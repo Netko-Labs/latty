@@ -117,6 +117,63 @@ engine RSS was 3.84 and 3.92 MiB respectively. The program
 also verified a complete 2 MiB bracketed paste and the following key.
 The [procedure](terminals.md#reproduce) uses the engine directly.
 
+## Memory after repeated output
+
+The [interactive comparison](benchmarks/resources.html#recovery) includes
+a separate test on the same Mac. We opened one 172 × 43 window per
+build and kept it open for about three minutes. We sampled the idle
+window, then sent eight bursts of 1,200 full screens at 120 Hz. Each
+burst ended with a cursor query and five seconds of quiet. We continued
+sampling every five seconds for a full minute after the last burst.
+The chart shows scheduled time. Waiting for process counters and focus
+checks adds a few seconds to the run.
+
+We [recorded both sessions](benchmarks/recovery-2026-12-19.ndjson),
+starting with compiled Latty and then running the original on Bun 1.4.
+The compiled folder used the same engine as the main study,
+a fresh build of the same driver and Mirin `79a0fa17`, which includes
+the macOS close fix. The original used the same binaries and driver
+sources as the main study. Each burst wrote 20,178,000 bytes. We checked
+the dimensions and process identities and checked focus after each
+sample. There was no screen capture or input injection.
+
+| Sample | Original RSS | Compiled RSS | Original footprint | Compiled footprint |
+| --- | ---: | ---: | ---: | ---: |
+| Initial idle | 160.9 | 124.8 | 95.3 | 73.8 |
+| After burst 1 | 251.7 | 162.8 | 265.5 | 237.1 |
+| After burst 4 | 262.6 | 165.0 | 240.8 | 214.6 |
+| After burst 8 | 263.4 | 165.4 | 239.8 | 214.1 |
+| 5 s quiet | 263.4 | 165.4 | 128.4 | 134.9 |
+| 10 s quiet | 263.3 | 165.4 | 128.2 | 122.9 |
+| 15 s quiet | 262.8 | 164.8 | 127.5 | 102.1 |
+| 30 s quiet | 262.8 | 164.8 | 127.5 | 102.1 |
+| 60 s quiet | 262.7 | 164.8 | 126.3 | 102.1 |
+
+All figures are MiB. The first burst raised the compiled app’s RSS by
+38.1 MiB. The next seven added a total of 2.5 MiB. Its footprint stayed
+near 102.1 MiB from the 15-second sample through the final sample.
+The host accounted for 111.97 MiB of the 112.03 MiB drop after the last
+burst. One session per build cannot establish a leak rate or predict
+memory use over a full working day.
+
+### Repeating the check
+
+Follow [desktop setup](benchmarks/README.md#reproduce-the-desktop-runs)
+from this checkout and rebuild the probe for the new mode. Use the same
+environment variables for `prior`. Omit `LATTY_BENCH_SIZE` for 93 × 23.
+The command also accepts `latty` and `base` for the two Bun 1.5 sources.
+Run it in a desktop session and leave the window in front.
+
+```sh
+cargo build --release --locked --example terminal_probe
+out=$(mktemp -d)
+export LATTY_BENCH_SIZE=1386x840
+bun scripts/bench/recovery.ts aot "$out/current.json"
+bun scripts/bench/recovery.ts prior "$out/earlier.json"
+bun scripts/bench/recovery.ts --check "$out/current.json"
+bun scripts/bench/recovery.ts --check docs/benchmarks/recovery-2026-12-19.ndjson
+```
+
 ## Two release replays
 
 On 18 December 2026 we replayed the same grid recording on Mirin `fa56726f`
