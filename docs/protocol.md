@@ -82,6 +82,16 @@ A single underline sets `u`. Other rules also supply `underline` as `double`, `c
 or `dashed`. Cell width comes from the terminal. Grapheme clustering (mode 2027) starts on,
 including after a terminal reset. An application may change it.
 
+### Reading rows
+
+The engine reads a borrowed row of cells while its render state stays fixed.
+It checks the linked libghostty-vt type manifest once and gets field offsets
+from that build. It uses the original typed cell iterator when the layout is
+unrecognised or a row contains separate grapheme or background data. A
+16-entry cache of resolved styles lasts for one row. Selection is applied per
+column after lookup. Short strings stay inline when the engine builds spans.
+Both paths write the same JSON.
+
 ### Row templates
 
 Latty starts the engine with `--row-templates`. Without it the engine always writes complete

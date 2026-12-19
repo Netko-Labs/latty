@@ -4,6 +4,7 @@
 use crate::ghostty::{self, ffi_generated as ffi};
 use crate::protocol::{Color, Span};
 use crate::vt::{Vt, sized, sized_free};
+use smol_str::{SmolStr, SmolStrBuilder};
 
 // The header's GHOSTTY_STYLE_FLAG_* (style.h): cast macros, which bindgen leaves out.
 const BOLD: ffi::GhosttyStyleFlags = 1 << 0;
@@ -25,7 +26,7 @@ pub(super) struct Look {
 }
 
 impl Look {
-    fn span(self, x: u16, w: u16, text: String) -> Span {
+    fn span(self, x: u16, w: u16, text: SmolStr) -> Span {
         let has = |flag| self.flags & flag != 0;
         let (fg, bg) = (self.fg.map(Color::Rgb), self.bg.map(Color::Rgb));
         let (fg, bg) = if has(INVERSE) {
@@ -59,44 +60,69 @@ impl Look {
     }
 }
 
+// Most styled spans are only a few bytes. Build them inline and move
+// the finished run to the frame when the next style starts.
+struct Run {
+    x: u16,
+    width: u16,
+    look: Look,
+    text: SmolStrBuilder,
+}
+
 #[derive(Default)]
 pub(super) struct Row {
-    pub(super) spans: Vec<Span>,
-    run: Option<Look>,
+    spans: Vec<Span>,
+    run: Option<Run>,
 }
 
 impl Row {
+    fn flush(&mut self) {
+        if let Some(run) = self.run.take() {
+            self.spans
+                .push(run.look.span(run.x, run.width, run.text.finish()));
+        }
+    }
+
+    pub(super) fn finish(mut self) -> Vec<Span> {
+        self.flush();
+        self.spans
+    }
+
     pub(super) fn push(&mut self, x: u16, w: u16, look: Look, codepoints: &[u32]) {
         let letter = match codepoints {
             [] => Some(' '),
             [c] => char::from_u32(*c),
             _ => None,
         };
-        let plain = w == 1 && letter.is_some_and(on_grid);
-        if plain
-            && self.run == Some(look)
-            && let Some(last) = self.spans.last_mut()
-            && last.x.checked_add(last.w) == Some(x)
-            && let Some(letter) = letter
-        {
-            last.s.push(letter);
-            last.w += 1;
-            return;
-        }
-        let text = match letter {
-            Some(c) => {
-                // Leave room for another letter without growing every run twice.
-                let mut value = String::with_capacity(8);
-                value.push(c);
-                value
+        if let Some(c) = letter.filter(|&c| w == 1 && on_grid(c)) {
+            if let Some(run) = &mut self.run
+                && run.look == look
+                && run.x.checked_add(run.width) == Some(x)
+            {
+                run.text.push(c);
+                run.width += 1;
+                return;
             }
-            None => codepoints
-                .iter()
-                .filter_map(|&c| char::from_u32(c))
-                .collect(),
-        };
-        self.spans.push(look.span(x, w, text));
-        self.run = plain.then_some(look);
+            self.flush();
+            let mut text = SmolStrBuilder::new();
+            text.push(c);
+            self.run = Some(Run {
+                x,
+                width: 1,
+                look,
+                text,
+            });
+        } else {
+            self.flush();
+            let text = match letter {
+                Some(c) => SmolStr::new(c.encode_utf8(&mut [0; 4])),
+                None => codepoints
+                    .iter()
+                    .filter_map(|&c| char::from_u32(c))
+                    .collect(),
+            };
+            self.spans.push(look.span(x, w, text));
+        }
     }
 }
 
@@ -104,6 +130,64 @@ impl Vt {
     /// # Safety
     /// The row iterator must be on a row of the current render state.
     pub(super) unsafe fn row_spans(&mut self) -> Vec<Span> {
+        // SAFETY: the render state stays fixed until both paths finish.
+        unsafe { self.simple_row().unwrap_or_else(|| self.iterator_row()) }
+    }
+
+    /// Bulk scalar cells. A grapheme or an erased cell with its own colour
+    /// needs the library's extra data, so read that row with the iterator.
+    ///
+    /// # Safety
+    /// The row iterator must be on a row of the current render state.
+    unsafe fn simple_row(&mut self) -> Option<Vec<Span>> {
+        let mut row = Row::default();
+        let mut selection = sized!(ffi::GhosttyRenderStateRowSelection);
+        // A style ID identifies one style only on the current page. Use
+        // a few slots per row. A collision simply asks for the style again.
+        let mut styles = [None; 16];
+        // SAFETY: column selection only moves the cells cursor. It never
+        // replaces the render state backing the borrowed row.
+        unsafe {
+            let cells = ghostty::packed::cells(&self.rows_iter)?;
+            if !ghostty::row::cells(self.rows_iter, &mut self.cells) {
+                return None;
+            }
+            let selected = ghostty::row::selection(self.rows_iter, &mut selection);
+            for (x, cell) in cells {
+                let point = cell.point?;
+                let slot = &mut styles[usize::from(cell.style) % 16];
+                let mut look = match *slot {
+                    Some((key, look)) if key == cell.style => look,
+                    _ => {
+                        if ffi::ghostty_render_state_row_cells_select(self.cells, x)
+                            != ffi::GhosttyResult_GHOSTTY_SUCCESS
+                        {
+                            return None;
+                        }
+                        let look = self.cell_look();
+                        *slot = Some((cell.style, look));
+                        look
+                    }
+                };
+                look.selected = selected && x >= selection.start_x && x <= selection.end_x;
+                row.push(
+                    x,
+                    cell.width,
+                    look,
+                    if point == 0 {
+                        &[]
+                    } else {
+                        std::slice::from_ref(&point)
+                    },
+                );
+            }
+        }
+        Some(row.finish())
+    }
+
+    /// # Safety
+    /// The row iterator must be on a row of the current render state.
+    unsafe fn iterator_row(&mut self) -> Vec<Span> {
         let mut row = Row::default();
         let mut selection = sized!(ffi::GhosttyRenderStateRowSelection);
         let mut column = 0u16;
@@ -163,7 +247,7 @@ impl Vt {
                 }
             }
         }
-        row.spans
+        row.finish()
     }
 
     /// # Safety
@@ -195,3 +279,6 @@ fn on_grid(c: char) -> bool {
             || ('\u{2000}'..='\u{206f}').contains(&c)
             || ('\u{2500}'..='\u{259f}').contains(&c))
 }
+
+#[cfg(test)]
+mod comparison;

@@ -90,7 +90,7 @@ mod tests {
             y,
             vec![
                 Span {
-                    s: label.to_owned(),
+                    s: label.into(),
                     w: 1,
                     b: true,
                     ..Span::default()
