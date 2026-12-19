@@ -1,0 +1,142 @@
+{
+  "rounds": 4,
+  "samples": 60,
+  "digest": "8b3dfe4d31e9564414d2724165032bf958bf27c955829be25ca716c150d5dad6",
+  "verifiedScenes": 240,
+  "driver": {
+    "grid": {
+      "mount": 84056,
+      "cursor": {
+        "p50Us": 25.521,
+        "p95Us": 56.271,
+        "bytes": 341,
+        "ops": 2
+      },
+      "row": {
+        "p50Us": 43.0005,
+        "p95Us": 60.542,
+        "bytes": 1901,
+        "ops": 1
+      },
+      "screen": {
+        "p50Us": 398.312,
+        "p95Us": 980.9375,
+        "bytes": 81271,
+        "ops": 43
+      },
+      "stream": {
+        "p50Us": 393.5,
+        "p95Us": 424.58299999999997,
+        "bytes": 81271,
+        "ops": 43
+      }
+    },
+    "views": {
+      "mount": 480806,
+      "cursor": {
+        "p50Us": 22.8955,
+        "p95Us": 53.375,
+        "bytes": 349,
+        "ops": 2
+      },
+      "row": {
+        "p50Us": 78.3545,
+        "p95Us": 96.5835,
+        "bytes": 4707,
+        "ops": 28
+      },
+      "screen": {
+        "p50Us": 1305.542,
+        "p95Us": 2190.333,
+        "bytes": 201255,
+        "ops": 1204
+      },
+      "stream": {
+        "p50Us": 1367.0415,
+        "p95Us": 2277.4165000000003,
+        "bytes": 201255,
+        "ops": 1204
+      }
+    }
+  },
+  "native": {
+    "views": {
+      "cursor": {
+        "applyMs": 0.01,
+        "frameMs": 0.47,
+        "p95FrameMs": 0.5700000000000001,
+        "reused": 43
+      },
+      "row": {
+        "applyMs": 0.04,
+        "frameMs": 1.495,
+        "p95FrameMs": 1.895,
+        "reused": 42
+      },
+      "screen": {
+        "applyMs": 0.945,
+        "frameMs": 17.53,
+        "p95FrameMs": 17.9,
+        "reused": 0
+      },
+      "stream": {
+        "applyMs": 0.945,
+        "frameMs": 17.674999999999997,
+        "p95FrameMs": 18.490000000000002,
+        "reused": 0
+      }
+    },
+    "gridReference": {
+      "cursor": {
+        "applyMs": 0.01,
+        "frameMs": 0.345,
+        "p95FrameMs": 0.41,
+        "reused": 43
+      },
+      "row": {
+        "applyMs": 0,
+        "frameMs": 0.645,
+        "p95FrameMs": 1.2149999999999999,
+        "reused": 42
+      },
+      "screen": {
+        "applyMs": 0.09,
+        "frameMs": 2.135,
+        "p95FrameMs": 2.295,
+        "reused": 0
+      },
+      "stream": {
+        "applyMs": 0.05,
+        "frameMs": 3.115,
+        "p95FrameMs": 3.5300000000000002,
+        "reused": 0
+      }
+    },
+    "gridCurrent": {
+      "cursor": {
+        "applyMs": 0.01,
+        "frameMs": 0.34,
+        "p95FrameMs": 0.4,
+        "reused": 43
+      },
+      "row": {
+        "applyMs": 0,
+        "frameMs": 0.585,
+        "p95FrameMs": 1.135,
+        "reused": 42
+      },
+      "screen": {
+        "applyMs": 0.09,
+        "frameMs": 2.135,
+        "p95FrameMs": 2.3,
+        "reused": 0
+      },
+      "stream": {
+        "applyMs": 0.08499999999999999,
+        "frameMs": 2.135,
+        "p95FrameMs": 2.48,
+        "reused": 0
+      }
+    }
+  }
+}

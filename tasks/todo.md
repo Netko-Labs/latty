@@ -13,7 +13,8 @@
 - [x] Move `packages/shell/apps/terminal` here, without `apps/kit` and `src/shared`
 - [x] Platform layer (`app/platform`): the window, the clipboard and Dark Mode from mirin; ⌘ on
       macOS with its native menu, Ctrl+Shift on Linux
-- [ ] Try it on Linux: nothing in `app/` has run there
+- [x] Exercise the app in [Linux ARM64 X11 and Wayland sessions](../docs/benchmarks/README.md#cross-platform-checks)
+      with software rendering
 - [ ] On Dashi: publish the menus on its menus socket (❖ keys are the shell's), then Dashi ships
       Latty as its Terminal; `dashi-term`, `apps/terminal` and `libghostty-vt.spec` go
 - [ ] A look of its own, without `@dashi/ui`; a bundled monospace font with bold and italic
@@ -23,10 +24,13 @@
 ## 3. Drawing
 
 - [x] A native cell grid in mirin: `<TextGrid>` (Netko-Labs/mirin#112). Draw one `<View>` holding one
-      `<TextGrid>` per row, so a changed row repaints alone; 172×43 cells at 60 Hz is a third of a core
+      `<TextGrid>` per row, so a changed row repaints alone. See the
+      [172 × 43 measurements](../docs/benchmarks/README.md#large-window-results) for the full app.
 - [x] Use one grid per terminal row when supported, with the styled view fallback
 - [x] Skip frame extraction for hidden tabs and refresh the grid on return
 - [x] Capture a real PTY and compare driver, host and engine costs in [the replay](../docs/performance.md)
+- [x] Measure the real app against [four other terminals](../docs/terminals.md), including
+      visible acknowledgments, sustained output and resource use
 
 ## 4. Features libghostty-vt already has the API for
 
