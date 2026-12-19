@@ -89,7 +89,10 @@ export function visualSeries(trial: unknown): Series {
       // within 1/60 s of the write. Late and unseen IDs both miss this target.
       const within = delays.filter((delay) => delay * 60 <= 1000).length;
       result[`${name}Within`] = [(100 * within) / amount];
-      if (hz === 120 && 'footprintByProcessMiB' in object(phase.stats)) {
+      if (
+        hz === 120 &&
+        ('load120' in object(cases) || 'footprintByProcessMiB' in object(phase.stats))
+      ) {
         result.fastOneFrameWithin = [
           (100 * delays.filter((delay) => delay * hz <= 1000).length) / amount,
         ];

@@ -46,7 +46,8 @@ export function counters(group: Usage[], text: string): Usage[] {
 
 export function resourceSample(group: Usage[], meter: string) {
   const child = Bun.spawnSync([meter, ...group.map((p) => String(p.pid))]);
-  if (!child.success) throw new Error('Cannot read terminal process counters');
+  if (!child.success)
+    throw new Error(`Cannot read terminal process counters. ${child.stderr.toString().trim()}`);
   return counters(group, child.stdout.toString());
 }
 

@@ -32,7 +32,7 @@ test('size overrides contain two bounded logical dimensions', () => {
 });
 
 test('one complete block balances launch positions and preceding programs', () => {
-  for (const count of [2, 3, 4, 5, 6]) {
+  for (const count of [2, 3, 4, 5, 6, 7, 8]) {
     const names = PROGRAMS.slice(0, count);
     const sets = 1 + (count % 2);
     const orders = Array.from({ length: sets * count }, (_, round) => order(names, round));

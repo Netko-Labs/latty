@@ -115,7 +115,8 @@ export function checkedMeasurements(item: unknown, { mode, cols, rows }: Setting
     !!cases.keys !== mode.includes('visual') ||
     !!cases.warm !== steady ||
     !!cases.steady !== steady ||
-    !!cases.load120 !== (steady && detailed) ||
+    !!cases.load120 !== mode.includes('load120') ||
+    (!!cases.load120 && !steady) ||
     !!cases.rest !== !!cases.load120 ||
     !!cases.idle !== mode.includes('parser') ||
     !t.version
@@ -124,7 +125,10 @@ export function checkedMeasurements(item: unknown, { mode, cols, rows }: Setting
   const values = measurements(t);
   if (detailed !== !!values.endFootprintMiB?.length)
     throw new Error('Missing or unexpected process counters');
-  if (detailed && (t.program === 'latty' || t.program === 'base' || t.program === 'aot')) {
+  if (
+    detailed &&
+    (t.program === 'latty' || t.program === 'base' || t.program === 'aot' || t.program === 'prior')
+  ) {
     if (!Array.isArray(t.processes) || t.processes.toSorted().join('/') !== 'driver/engine/gui')
       throw new Error('Expected one Latty driver, host and engine');
   }

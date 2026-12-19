@@ -17,8 +17,10 @@ int main(int argc, char **argv) {
         if (*end != '\0' || pid <= 1 || pid > INT_MAX)
             return 1;
         struct rusage_info_v4 usage = {0};
-        if (proc_pid_rusage((int)pid, RUSAGE_INFO_V4, (rusage_info_t *)&usage) != 0)
+        if (proc_pid_rusage((int)pid, RUSAGE_INFO_V4, (rusage_info_t *)&usage) != 0) {
+            perror("proc_pid_rusage");
             return 1;
+        }
         // The CPU counters are Mach ticks. Convert to ns before crossing the pipe.
         double ns = (double)(usage.ri_user_time + usage.ri_system_time)
                     * timebase.numer / timebase.denom;

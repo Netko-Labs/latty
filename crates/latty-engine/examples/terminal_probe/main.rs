@@ -62,7 +62,7 @@ fn run(dir: &Path) -> io::Result<()> {
     }
     if mode.contains("steady") {
         phases.extend(["warm", "steady"]);
-        if mode.contains("resources") {
+        if mode.contains("load120") {
             phases.extend(["load120", "rest"]);
         }
     }
