@@ -53,16 +53,17 @@ function build(id: Program, trials: Dict[], metrics: Record<string, Metric>, det
     const { median, p95 } = get(key);
     return [compact(median), compact(p95)];
   };
+  const frames = positive(trials[0]?.frames);
   const traces = trials.map((trial) => {
     const timings: Traces = {};
     visualSeries(trial, timings);
     return timings;
   });
   function delivery(key: keyof Traces) {
-    const count = (suffix: string) => headline(key + suffix, get(key + suffix), 120).n;
+    const count = (suffix: string) => headline(key + suffix, get(key + suffix), frames).n;
     const runs = traces.map((trace) => {
       const times = trace[key];
-      if (!times || times.length !== (key === 'fast' ? 180 : 120))
+      if (!times || times.length !== (key === 'fast' ? frames * 1.5 : frames))
         throw new Error('Missing scheduled updates');
       // Preserve exact delays through the budget comparisons in the chart.
       return times;

@@ -2,8 +2,10 @@ import { join } from 'node:path';
 import { engineBinary } from '../../app/lib/engine.ts';
 import { applyFrame, EMPTY_SCREEN, type Frame, parseEngineLine } from '../../app/lib/screen.ts';
 
+import { digits } from './paint.ts';
+
 /** Record a real 172×43 PTY at rest, independent of the engine's frame boundaries. */
-async function capture(pass: number): Promise<Frame> {
+async function capture(pass: number, mixed: boolean): Promise<Frame> {
   const engine = engineBinary();
   if (!engine) throw new Error('Build latty-engine first');
   const child = Bun.spawn(
@@ -18,6 +20,7 @@ async function capture(pass: number): Promise<Frame> {
       process.execPath,
       join(import.meta.dir, 'paint.ts'),
       String(pass),
+      ...(mixed ? ['--mixed'] : []),
     ],
     { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
   );
@@ -37,7 +40,9 @@ async function capture(pass: number): Promise<Frame> {
       !exited ||
       screen.cols !== 172 ||
       screen.rows !== 43 ||
-      !screen.lines.every((line) => line.some((span) => span.s === '界' && span.x === 168))
+      !screen.lines.every((line) =>
+        line.some((span) => span.s === '界' && span.x === (mixed ? 166 : 168)),
+      )
     ) {
       throw new Error('The fixture did not reach every row');
     }
@@ -51,32 +56,32 @@ async function capture(pass: number): Promise<Frame> {
 export const workloads = ['cursor', 'row', 'screen', 'stream'] as const;
 export type Workload = (typeof workloads)[number];
 
-export async function captureFrames(): Promise<[Frame, Frame]> {
-  return [await capture(0), await capture(1)];
+export async function captureFrames(mixed = false): Promise<[Frame, Frame]> {
+  return [await capture(0, mixed), await capture(1, mixed)];
 }
 
 /** Reuse the captured span styles with new values on every row. This deliberately
  * misses the shaped-line cache even on display after a long warmup. */
-function varying(frame: Frame, pass: number) {
+function varying(frame: Frame, pass: number, mixed: boolean) {
   return frame.lines.map(({ y, spans }) => ({
     y,
     spans: spans.map((span, column) => {
-      if (column >= 28) return span;
-      const digits = ((y * 28 + column + 73 * (pass + 2)) & 0xffff).toString(16).padStart(4, '0');
-      return { ...span, s: `│${digits} ` };
+      if (mixed ? span.x >= 168 || span.s === '界' : column >= 28) return span;
+      const value = digits(y, mixed ? span.x / 8 : column, pass + 2, mixed);
+      return { ...span, s: `│${value} ` };
     }),
   }));
 }
 
 /** A moving caret, a last-row replacement, a redraw or a continuously changing screen. */
-export function wire(frame: Frame, mode: Workload, pass: number): string {
+export function wire(frame: Frame, mode: Workload, pass: number, mixed = false): string {
   const lines =
     mode === 'cursor'
       ? []
       : mode === 'row'
         ? frame.lines.slice(-1)
         : mode === 'stream'
-          ? varying(frame, pass)
+          ? varying(frame, pass, mixed)
           : frame.lines;
   const cursor = { ...frame.cursor, visible: true, x: mode === 'cursor' ? 1 + (pass % 2) : 170 };
   return JSON.stringify({

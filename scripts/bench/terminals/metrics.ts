@@ -2,7 +2,7 @@
  * establishes parser progress. Only observed IDs count as window updates. */
 
 import { readReport } from './archive.ts';
-import { visualSeries } from './markers.ts';
+import { scheduledFrames, visualSeries } from './markers.ts';
 import { order, type Program, program as parseName } from './programs.ts';
 import { resourceSeries } from './usage.ts';
 import { numbers, object, positive } from './validate.ts';
@@ -113,6 +113,7 @@ export function checkedMeasurements(item: unknown, { mode, cols, rows }: Setting
     t.rows !== rows ||
     t.count !== (mode.includes('quick') ? 6 : 30) ||
     !!cases.keys !== mode.includes('visual') ||
+    (mode.includes('visual') && t.frames !== scheduledFrames(mode)) ||
     !!cases.warm !== steady ||
     !!cases.steady !== steady ||
     !!cases.load120 !== mode.includes('load120') ||

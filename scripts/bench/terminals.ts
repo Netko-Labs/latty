@@ -12,6 +12,7 @@ import {
   counterSource,
   observerSource,
 } from './terminals/instruments.ts';
+import { scheduledFrames } from './terminals/markers.ts';
 import { checkedMeasurements, headline, resumeTrials, summarize } from './terminals/metrics.ts';
 import { binary, order, PROBE, program } from './terminals/programs.ts';
 import { trial } from './terminals/trial.ts';
@@ -29,6 +30,7 @@ const { values } = parseArgs({
     resume: { type: 'boolean' },
     visual: { type: 'boolean' },
     'visual-only': { type: 'boolean' },
+    'long-visual': { type: 'boolean' },
     cols: { type: 'string', default: '93' },
     rows: { type: 'string', default: '23' },
   },
@@ -59,14 +61,16 @@ if (!existsSync(PROBE))
 const names = values.terminals.split(',').map(program);
 if (new Set(names).size !== names.length) throw new Error('Specify each terminal once');
 const binaries = new Map(names.map((name) => [name, binary(name, resolve(values.apps))]));
-if (values.steady && (values.quick || !(values.visual || values['visual-only'])))
+const visual = values.visual || values['visual-only'] || values['long-visual'];
+if (values['long-visual'] && values.quick) throw new Error('--long-visual needs full samples');
+if (values.steady && (values.quick || !visual))
   throw new Error('--steady needs --visual or --visual-only with full samples');
 const mode = [
   values.steady ? 'steady load120' : '',
   values.resources ? 'resources' : '',
   values.quick ? 'quick' : '',
   values['visual-only'] ? '' : 'parser',
-  values.visual || values['visual-only'] ? 'visual' : '',
+  values['long-visual'] ? 'long-visual' : visual ? 'visual' : '',
 ]
   .filter(Boolean)
   .join(' ');
@@ -176,7 +180,7 @@ console.table(
             'restMiB',
           ].includes(key),
         )
-        .map(([k, v]) => [k, Number(headline(k, v, values.quick ? 24 : 120).value.toFixed(2))]),
+        .map(([k, v]) => [k, Number(headline(k, v, scheduledFrames(mode)).value.toFixed(2))]),
     ),
   })),
 );

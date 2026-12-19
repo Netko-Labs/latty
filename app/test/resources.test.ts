@@ -26,6 +26,13 @@ test('sub-millisecond CPU, simultaneous footprints and work per process', () => 
   const result = resourceSeries({ steady: { stats }, fast: { stats } }, ['driver', 'gui']);
   expect(result.endFootprintMiB).toEqual([4]);
   expect(result.steadyMillionInstructionsPerSecond).toEqual([0.00001]);
+  expect(result.steadyGuiCpuPerSecond?.[0]).toBeCloseTo(0.025, 8);
+  expect(result.steadyGuiMillionInstructionsPerSecond).toEqual([0.000009]);
+  expect(result.steadyGuiMiB).toEqual([4]);
+  expect(result.steadyGuiFootprintMiB).toEqual([3]);
+  const reordered = resourceSeries({ load120: { stats } }, ['gui', 'driver']);
+  expect(reordered.load120GuiMiB).toEqual([2]);
+  expect(() => resourceSeries({ load120: { stats } }, ['gui', 'gui'])).toThrow('Ambiguous');
 });
 
 test('missing counters, replacement PIDs and backwards clocks fail', () => {

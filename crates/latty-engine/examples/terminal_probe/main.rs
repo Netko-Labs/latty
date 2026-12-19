@@ -55,7 +55,17 @@ fn run(dir: &Path) -> io::Result<()> {
         return Err(io::Error::other("The visual observer requires macOS"));
     }
     let count = if quick { 6 } else { 30 };
-    let frames = if quick { 24 } else { 120 };
+    let frames = if mode.contains("long-visual") {
+        if quick || !visual {
+            return Err(io::Error::other("Long runs require full visual samples"));
+        }
+        800
+    } else if quick {
+        24
+    } else {
+        120
+    };
+    let marker = visual::Marker::new(frames);
     let mut phases = Vec::new();
     if mode == "recovery" {
         phases.push("idle");
@@ -117,10 +127,10 @@ fn run(dir: &Path) -> io::Result<()> {
             }
             "keys" => {
                 tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
-                visual::keys(&mut tty, count, false)?
+                marker.keys(&mut tty, count, false)?
             }
-            "busy" => visual::keys(&mut tty, count, true)?,
-            "rows" | "screen" | "fast" => visual::paced(&mut tty, count, frames, phase)?,
+            "busy" => marker.keys(&mut tty, count, true)?,
+            "rows" | "screen" | "fast" => marker.paced(&mut tty, count, phase)?,
             _ => unreachable!("fixed phases"),
         };
         write(dir, &label, result)?;
