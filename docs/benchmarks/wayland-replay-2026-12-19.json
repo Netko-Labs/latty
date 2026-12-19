@@ -1,0 +1,142 @@
+{
+  "rounds": 2,
+  "samples": 60,
+  "digest": "8b3dfe4d31e9564414d2724165032bf958bf27c955829be25ca716c150d5dad6",
+  "verifiedScenes": 240,
+  "driver": {
+    "grid": {
+      "mount": 84056,
+      "cursor": {
+        "p50Us": 27.708,
+        "p95Us": 138.666,
+        "bytes": 341,
+        "ops": 2
+      },
+      "row": {
+        "p50Us": 58.3335,
+        "p95Us": 174.978,
+        "bytes": 1901,
+        "ops": 1
+      },
+      "screen": {
+        "p50Us": 365.497,
+        "p95Us": 1504.4045,
+        "bytes": 81271,
+        "ops": 43
+      },
+      "stream": {
+        "p50Us": 329.8725,
+        "p95Us": 993.6590000000001,
+        "bytes": 81271,
+        "ops": 43
+      }
+    },
+    "views": {
+      "mount": 480806,
+      "cursor": {
+        "p50Us": 26.311999999999998,
+        "p95Us": 68.521,
+        "bytes": 349,
+        "ops": 2
+      },
+      "row": {
+        "p50Us": 96.8745,
+        "p95Us": 308.14549999999997,
+        "bytes": 4707,
+        "ops": 28
+      },
+      "screen": {
+        "p50Us": 1543.745,
+        "p95Us": 3653.9694999999997,
+        "bytes": 201255,
+        "ops": 1204
+      },
+      "stream": {
+        "p50Us": 1646.7240000000002,
+        "p95Us": 3077.805,
+        "bytes": 201255,
+        "ops": 1204
+      }
+    }
+  },
+  "native": {
+    "views": {
+      "cursor": {
+        "applyMs": 0.005,
+        "frameMs": 0.51,
+        "p95FrameMs": 0.645,
+        "reused": 43
+      },
+      "row": {
+        "applyMs": 0.105,
+        "frameMs": 1,
+        "p95FrameMs": 1.25,
+        "reused": 42
+      },
+      "screen": {
+        "applyMs": 1.5150000000000001,
+        "frameMs": 20.365000000000002,
+        "p95FrameMs": 22.445,
+        "reused": 0
+      },
+      "stream": {
+        "applyMs": 1.52,
+        "frameMs": 20.515,
+        "p95FrameMs": 23.33,
+        "reused": 0
+      }
+    },
+    "gridReference": {
+      "cursor": {
+        "applyMs": 0.01,
+        "frameMs": 0.45499999999999996,
+        "p95FrameMs": 0.69,
+        "reused": 43
+      },
+      "row": {
+        "applyMs": 0.01,
+        "frameMs": 0.43000000000000005,
+        "p95FrameMs": 0.5800000000000001,
+        "reused": 42
+      },
+      "screen": {
+        "applyMs": 0.085,
+        "frameMs": 1.155,
+        "p95FrameMs": 1.5150000000000001,
+        "reused": 0
+      },
+      "stream": {
+        "applyMs": 0.10500000000000001,
+        "frameMs": 31.055,
+        "p95FrameMs": 44.13,
+        "reused": 0
+      }
+    },
+    "gridCurrent": {
+      "cursor": {
+        "applyMs": 0.005,
+        "frameMs": 0.41000000000000003,
+        "p95FrameMs": 0.52,
+        "reused": 43
+      },
+      "row": {
+        "applyMs": 0.005,
+        "frameMs": 0.48000000000000004,
+        "p95FrameMs": 0.875,
+        "reused": 42
+      },
+      "screen": {
+        "applyMs": 0.125,
+        "frameMs": 1.1400000000000001,
+        "p95FrameMs": 2.065,
+        "reused": 0
+      },
+      "stream": {
+        "applyMs": 0.095,
+        "frameMs": 28.03,
+        "p95FrameMs": 48.724999999999994,
+        "reused": 0
+      }
+    }
+  }
+}

@@ -58,6 +58,65 @@ module registered in `frame.rs` and the `paint.ts` script. Capture the historica
 with that driver, then replay it on the earlier host. Use `LATTY_ENGINE` to select the engine
 for each capture. Reinstall the local package copies after switching Mirin versions.
 
+## Reading and drawing a screen with Bun 1.5
+
+On 19 December 2026 we repeated the 172 × 43 workload on the same M3 Pro.
+The reference was Latty `8e7c1e7` with Mirin `350d7b01`. The new build
+used Latty `27823bd` with Mirin `10d9d709`, Rust 1.99.0 and Bun 1.5.0.
+The [desktop measurements](benchmarks/resources.md) include the compiled
+driver, which can be built with `bun run build:app`. The driver replay in
+this section runs the source with `NODE_ENV=production`.
+
+### VT processing and encoding
+
+Each entry gives the median of six run medians and six run p95s in µs.
+We alternated order across pairs. Each run discarded 20 warmups and
+measured 200 updates. The timer includes applying the bytes to the VT,
+extracting changed rows and serializing to JSON. It excludes the PTY,
+the pipe to React and the window. See [the recorded runs](benchmarks/pipeline-2026-12-19.ndjson).
+
+| Input | Original | Current | JSON bytes per update |
+| --- | ---: | ---: | ---: |
+| One row | 4.295 / 4.520 | 2.170 / 2.335 | 381 |
+| Plain screen | 161.830 / 169.835 | 68.580 / 73.980 | 9,325 |
+| Styled screen, complete rows | 450.875 / 475.230 | 247.895 / 262.935 | 61,655 |
+| Same styled screen, [templates](protocol.md#row-templates) | — | 185.210 / 194.565 | 16,211 |
+
+The current engine reads ordinary scalar cells in bulk and keeps short
+runs inline. Graphemes and colour-only cells retain the typed iterator.
+Templates reduce repeated styling data on the engine-to-driver pipe.
+For 60 updates including line endings, visible traffic fell from 3,699,360
+to 972,720 bytes. Both hidden trials sent zero frames, reported all
+60 progress events and restored the same final grid.
+
+### Identical native commands
+
+The [macOS replay](benchmarks/mac-replay-2026-12-19.json) reports the
+median of four run medians and four run p95s in ms. The input was the
+same stream of React patches for both release hosts. Parsing, PTY time
+and display latency are outside the CPU construction time.
+
+| Change | Mirin `350d7b01` | Mirin `10d9d709` |
+| --- | ---: | ---: |
+| Cursor | 0.340 / 0.405 | 0.340 / 0.410 |
+| One row | 0.520 / 0.790 | 0.445 / 0.835 |
+| Alternating screens | 2.170 / 2.365 | 1.620 / 1.940 |
+| Unique full screens | 1.945 / 2.380 | 1.840 / 2.305 |
+
+The repeating case gained the most. The single-row median improved and
+its p95 rose by 0.045 ms. The separate scene checks compared 240 frames
+including glyphs against the previous release host on each platform.
+The [Linux ARM64 replay](benchmarks/wayland-replay-2026-12-19.json)
+ran under nested Wayland with software rendering. We used it only for
+correctness. Both platforms used the same input digest.
+
+A separate [pressure test](benchmarks/pressure-2026-12-19.ndjson)
+sent 134,259,300 bytes per trial in six alternating pairs. Median
+throughput was 177.1 MiB/s before and 175.4 MiB/s after. Median peak
+engine RSS was 3.84 and 3.92 MiB respectively. The program
+also verified a complete 2 MiB bracketed paste and the following key.
+The [procedure](terminals.md#reproduce) uses the engine directly.
+
 ## Two release replays
 
 On 18 December 2026 we replayed the same grid recording on Mirin `fa56726f`
