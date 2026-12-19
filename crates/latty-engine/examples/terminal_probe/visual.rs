@@ -1,0 +1,174 @@
+//! Mach times are shared with the observer. The marker contains two red
+//! guards, nine bits and one parity bit, all in a single terminal row.
+use std::fmt::Write;
+use std::io;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::{
+    tty::Session,
+    workload::{line, screen},
+};
+
+#[cfg(target_os = "macos")]
+fn ticks() -> u64 {
+    // SAFETY: reading the machine's absolute clock takes no arguments.
+    #[allow(deprecated)]
+    unsafe {
+        libc::mach_absolute_time()
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ticks() -> u64 {
+    0
+}
+
+fn marker(id: u16, cols: usize, row: usize) -> String {
+    let band = " ".repeat(cols / 14);
+    let x = (cols - 12 * band.len()) / 2 + 1;
+    let mut value = format!("\x1b[{row};{x}H");
+    let code = (id << 1) | ((id.count_ones() & 1) as u16);
+    let _ = write!(value, "\x1b[48;2;246;32;32m{band}");
+    for bit in (0..10).rev() {
+        let rgb = if code & (1 << bit) == 0 {
+            "32;50;240"
+        } else {
+            "32;240;50"
+        };
+        let _ = write!(value, "\x1b[48;2;{rgb}m{band}");
+    }
+    let _ = write!(value, "\x1b[48;2;246;32;32m{band}\x1b[0m");
+    value
+}
+
+// Rust's poll rounds up to the next millisecond. Use absolute deadlines so
+// delays in one update do not shift the rest of the stream.
+fn next(start: Instant, frame: usize, hz: u64) -> Instant {
+    start + Duration::from_nanos(frame as u64 * 1_000_000_000 / hz)
+}
+
+pub(super) fn keys(tty: &mut Session, count: u16, busy: bool) -> io::Result<Value> {
+    let row = tty.rows.div_ceil(2);
+    let first = if busy { count + 2 } else { 1 };
+    let prompts: Vec<_> = (first..first + count)
+        .map(|id| marker(id, tty.cols, row))
+        .collect();
+    let mut received = Vec::with_capacity(count as usize);
+    let mut sent = Vec::with_capacity(count as usize);
+    let mut step = 0;
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(18);
+    let mut repaint = start;
+    tty.send(marker(first - 1, tty.cols, row).as_bytes())?;
+    for text in prompts {
+        loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::other("No targeted key event"));
+            }
+            if busy && Instant::now() >= repaint {
+                let output = screen(step, tty.cols, tty.rows, row);
+                tty.send(output.as_bytes())?;
+                step += 1;
+                repaint = next(start, step, 60);
+            }
+            if tty.key(if busy {
+                repaint.min(deadline)
+            } else {
+                deadline
+            })? {
+                received.push(ticks());
+                tty.send(text.as_bytes())?;
+                sent.push(ticks());
+                break;
+            }
+        }
+    }
+    sleep(Duration::from_millis(140));
+    Ok(json!({"first":first,"received":received,"sent":sent,"background":step}))
+}
+
+/// Two consecutive ten-second CPU samples in the same foreground window.
+/// The observer attaches only afterwards. This phase measures work, not coverage.
+pub(super) fn sustain(tty: &mut Session, first: bool) -> io::Result<Value> {
+    if first {
+        tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
+    }
+    let packets: Vec<_> = (0..600)
+        .map(|i| packet(tty, "screen", i, (i % 512) as u16))
+        .collect();
+    let start = Instant::now();
+    for (index, packet) in packets.iter().enumerate() {
+        sleep(next(start, index, 60).saturating_duration_since(Instant::now()));
+        tty.send(packet.as_bytes())?;
+    }
+    tty.fence()?;
+    sleep(next(start, packets.len(), 60).saturating_duration_since(Instant::now()));
+    let ns = start.elapsed().as_nanos() as u64;
+    if !first {
+        tty.send(b"\x1b[?1049l")?;
+    }
+    let bytes: usize = packets.iter().map(String::len).sum();
+    Ok(json!({"count":packets.len(),"hz":60,"ns":ns,"bytes":bytes}))
+}
+
+fn packet(tty: &Session, phase: &str, index: usize, id: u16) -> String {
+    let row = tty.rows.div_ceil(2);
+    let mut output = if phase == "rows" {
+        line(index, row - 1, tty.cols)
+    } else {
+        screen(index, tty.cols, tty.rows, row)
+    };
+    output.push_str(&marker(id, tty.cols, row));
+    output
+}
+
+pub(super) fn paced(tty: &mut Session, count: u16, frames: u16, phase: &str) -> io::Result<Value> {
+    let base = 2 * count + 2;
+    let (first, frames, hz) = match phase {
+        "rows" => (base, frames, 60),
+        "screen" => (base + frames, frames, 60),
+        "fast" => (base + 2 * frames, frames * 3 / 2, 120),
+        _ => unreachable!("fixed phases"),
+    };
+    debug_assert!(first + frames <= 512);
+    let packets: Vec<_> = (0..frames)
+        .map(|i| packet(tty, phase, i as usize, first + i))
+        .collect();
+    let mut starts = Vec::with_capacity(packets.len());
+    let mut sent = Vec::with_capacity(packets.len());
+    let start = Instant::now() + Duration::from_millis(60);
+    for (index, packet) in packets.iter().enumerate() {
+        sleep(next(start, index, hz).saturating_duration_since(Instant::now()));
+        starts.push(ticks());
+        tty.send(packet.as_bytes())?;
+        sent.push(ticks());
+    }
+    sleep(Duration::from_millis(140));
+    let bytes: usize = packets.iter().map(String::len).sum();
+    Ok(json!({"first":first,"starts":starts,"sent":sent,"bytes":bytes,"hz":hz}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visual_ids_have_even_parity_and_distinct_guards() {
+        for i in 0..512 {
+            let value = marker(i, 93, 12);
+            assert!(value.starts_with("\x1b[12;11H"));
+            assert_eq!(value.matches("246;32;32").count(), 2);
+            let bits: Vec<_> = value
+                .split("\x1b[48;2;")
+                .skip(2)
+                .take(10)
+                .map(|v| u16::from(v.starts_with("32;240;50")))
+                .collect();
+            assert_eq!(bits.iter().sum::<u16>() % 2, 0);
+            assert_eq!(bits.into_iter().take(9).fold(0, |v, d| 2 * v + d), i);
+        }
+    }
+}
