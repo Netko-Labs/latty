@@ -1,4 +1,5 @@
 /** `bun app/main.tsx [--host PATH] [-e COMMAND...]`: after `-e`, what the first tab runs in place of the shell. */
+import { windowCommand } from './launch.ts';
 import { engineBinary, splitCommand } from './lib/engine.ts';
 import { TERMINAL_LEAST, TERMINAL_SIZE, TerminalWindow } from './lib/views/view.tsx';
 import { hostBinary, runApp } from './platform/index.ts';
@@ -14,7 +15,7 @@ const { own, command } = splitCommand(Bun.argv.slice(2));
 /** A window is a process; the next one starts its first shell in `folder`, never with this one's command. */
 function newWindow(folder: string | null): void {
   const env = { ...process.env, ...(folder ? { [FOLDER_VAR]: folder } : {}) };
-  const child = Bun.spawn([process.execPath, Bun.argv[1] as string, ...own], {
+  const child = Bun.spawn(windowCommand(own), {
     stdio: ['ignore', 'ignore', 'inherit'],
     cwd: process.env.HOME,
     env,

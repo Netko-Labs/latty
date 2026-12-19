@@ -6,7 +6,7 @@
  */
 
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { paths } from '../launch.ts';
 import { LineBuffer } from './lines.ts';
 import { type EngineMessage, parseEngineLine } from './screen.ts';
 
@@ -52,11 +52,11 @@ export interface EngineOptions {
   command?: readonly string[] | null;
 }
 
-/** The shell integration's scripts, in the repository's integration/ folder; `LATTY_INTEGRATION=0` starts shells without them. */
+/** The shell integration's scripts, in the app's integration/ folder; `LATTY_INTEGRATION=0` starts shells without them. */
 export function integrationDir(
   env: Record<string, string | undefined> = process.env,
 ): string | null {
-  return env.LATTY_INTEGRATION === '0' ? null : join(import.meta.dir, '../../integration');
+  return env.LATTY_INTEGRATION === '0' ? null : paths.integration;
 }
 
 export type SearchResult = { selected: number; total: number };
@@ -78,17 +78,12 @@ export interface Engine {
 /** How long a `running` question waits for its answer (ms). */
 const RUNNING_WAIT = 400;
 
-/** `LATTY_ENGINE`, else this checkout's build. */
+/** `LATTY_ENGINE`, else the bundled engine or this checkout's build. */
 export function engineBinary(
   env: Record<string, string | undefined> = process.env,
   exists: (path: string) => boolean = existsSync,
 ): string | null {
-  const target = join(import.meta.dir, '../../target');
-  const candidates = [
-    env.LATTY_ENGINE,
-    join(target, 'release/latty-engine'),
-    join(target, 'debug/latty-engine'),
-  ];
+  const candidates = [env.LATTY_ENGINE, ...paths.engines];
   return (
     candidates.find(
       (path): path is string => typeof path === 'string' && path !== '' && exists(path),
