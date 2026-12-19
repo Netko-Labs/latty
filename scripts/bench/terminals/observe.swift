@@ -1,0 +1,216 @@
+// macOS 14+. Only observe the new benchmark window, only read a row of
+// coloured markers, never write pixels or post events to the global queue.
+import AppKit
+import Foundation
+import ScreenCaptureKit
+
+private struct Problem: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}
+
+private struct Frames: Encodable {
+    var ratio: Double
+    var hz: Int
+    var events: [[UInt64]] = []
+    var keys: [[UInt64]] = []
+    var invalid = 0
+    var inactiveFrames = 0
+}
+
+private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    let queue = DispatchQueue(label: "latty.benchmark.observer")
+    let owner: NSRunningApplication
+    let count: Int
+    private var frames: Frames
+    private var latest = -1
+    private var expected = 0
+    private var fault: String?
+    private var stopped = false
+
+    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int) {
+        owner = app
+        count = n
+        var clock = mach_timebase_info_data_t()
+        mach_timebase_info(&clock)
+        frames = Frames(ratio: Double(clock.numer) / Double(clock.denom), hz: hz)
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        queue.async { self.fault = error.localizedDescription }
+    }
+
+    func result(stopping: Bool) throws -> Frames {
+        try queue.sync {
+            if stopping { stopped = true }
+            if let fault { throw Problem(fault) }
+            return frames
+        }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer,
+                of type: SCStreamOutputType) {
+        guard !stopped, fault == nil, type == .screen, buffer.isValid,
+              let attachment = (CMSampleBufferGetSampleAttachmentsArray(buffer,
+                createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+              let status = attachment[.status] as? Int,
+              status == SCFrameStatus.complete.rawValue,
+              let time = attachment[.displayTime] as? UInt64, time > 0,
+              let image = buffer.imageBuffer else { return }
+        let arrival = mach_absolute_time()
+        guard let id = Self.decode(image) else {
+            frames.invalid += 1
+            return
+        }
+        if id == latest { return }
+        latest = id
+        if !owner.isActive { frames.inactiveFrames += 1 }
+        frames.events.append([UInt64(id), time, arrival])
+        // Each key has to be acknowledged on screen before we send another.
+        // The second sequence starts with an extra marker after the idle test.
+        guard id == expected, id < 2 * count + 1, id != count else { return }
+        expected = id + 1 == count ? count + 1 : id + 1
+        let delay = 47 + ((id * 73) % 41)
+        queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
+            self?.press(after: id)
+        }
+    }
+
+    private func press(after id: Int) {
+        guard !stopped, fault == nil else { return }
+        guard latest == id, !owner.isTerminated,
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
+            fault = "Lost the benchmark window or marker"
+            return
+        }
+        down.flags = []
+        up.flags = []
+        let pid = owner.processIdentifier
+        guard owner.isActive else {
+            fault = "The terminal lost focus during a key probe"
+            return
+        }
+        let at = mach_absolute_time()
+        down.postToPid(pid)
+        up.postToPid(pid)
+        frames.keys.append([UInt64(id+1), at])
+    }
+
+    // Find the guard strips in the middle of the window. Estimate the cell
+    // positions from these edges to accommodate padding and title bar height.
+    private static func decode(_ buffer: CVPixelBuffer) -> Int? {
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        let strideBytes = CVPixelBufferGetBytesPerRow(buffer)
+        for y in stride(from: height * 3/10, to: height * 7/10, by: 2) {
+            let p = base.advanced(by: y * strideBytes).assumingMemoryBound(to: UInt8.self)
+            // Wide-gamut colour conversion can lift the other channels.
+            // Require a dominant channel, independent of its exact RGB value.
+            func dominant(_ value: UInt8, _ a: UInt8, _ b: UInt8) -> Bool {
+                value > 165 && Int(value) > Int(max(a, b)) + 62
+            }
+            func red(_ x: Int) -> Bool {
+                dominant(p[x*4+2], p[x*4], p[x*4+1])
+            }
+            guard let left = (0..<(width/3)).first(where: red),
+                  let right = ((width*2/3)..<width).last(where: red),
+                  right - left > width/2 else { continue }
+            var code = 0
+            var matched = true
+            for bit in 1...10 {
+                let x = left + (right - left + 1) * (2*bit+1) / 24
+                let blue = p[x*4], green = p[x*4+1]
+                if !dominant(max(green, blue), min(green, blue), p[x*4+2]) {
+                    matched = false
+                    break
+                }
+                code = code * 2 + (green > blue ? 1 : 0)
+            }
+            if matched && code.nonzeroBitCount % 2 == 0 { return code >> 1 }
+        }
+        return nil
+    }
+}
+
+@main
+private struct Observe {
+    static func main() async {
+        do { try await run() }
+        catch {
+            FileHandle.standardError.write(Data("Window probe failed. \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    @MainActor
+    static func run() async throws {
+        let args = CommandLine.arguments
+        guard args.count >= 3, let pid = pid_t(args[1]), pid > 1,
+              let app = NSRunningApplication(processIdentifier: pid) else {
+            throw Problem("Expected a running GUI process")
+        }
+        if args[2] == "--check-active" {
+            guard app.isActive else { throw Problem("Terminal lost focus during sustained output") }
+            return
+        }
+        // A command-line launch does not always activate the new application.
+        // Do this before warmup and outside all measurement intervals.
+        if args[2] == "--activate" {
+            for step in 0..<40 {
+                if app.isActive { return }
+                if step == 0 || step == 15 { _ = app.activate(options: []) }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            throw Problem("The terminal did not become active")
+        }
+        guard args.count == 4, let count = Int(args[2]), [6, 30].contains(count) else {
+            throw Problem("Expected a sample count and run directory")
+        }
+        guard CGPreflightScreenCaptureAccess(), CGPreflightPostEventAccess() else {
+            throw Problem("Window observation and targeted events need existing macOS permissions")
+        }
+        let dir = URL(fileURLWithPath: args[3], isDirectory: true)
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let candidates = content.windows.filter {
+            $0.owningApplication?.processID == pid && $0.windowLayer == 0 &&
+            $0.frame.width > 320 && $0.frame.height > 180
+        }
+        guard candidates.count == 1, let window = candidates.first else {
+            throw Problem("Expected exactly one benchmark window, found \(candidates.count)")
+        }
+        let config = SCStreamConfiguration()
+        config.width = 400
+        config.height = Int((400 * window.frame.height / window.frame.width).rounded())
+        config.queueDepth = 3
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 240)
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.showsCursor = false
+        config.ignoreShadowsSingleWindow = true
+        config.capturesAudio = false
+        let display = NSScreen.screens.first { screen in
+            let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+            return content.displays.contains { $0.displayID == id && $0.frame.contains(
+                CGPoint(x: window.frame.midX, y: window.frame.midY)) }
+        }
+        let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0)
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let stream = SCStream(filter: filter, configuration: config, delegate: reader)
+        try stream.addStreamOutput(reader, type: .screen, sampleHandlerQueue: reader.queue)
+        try await stream.startCapture()
+        try Data().write(to: dir.appendingPathComponent("observing"))
+        let start = ProcessInfo.processInfo.systemUptime
+        while !FileManager.default.fileExists(atPath: dir.appendingPathComponent("finish").path) {
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            if elapsed > 52 || app.isTerminated { throw Problem("Terminal stopped responding") }
+            _ = try reader.result(stopping: false)
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        let frames = try reader.result(stopping: true)
+        try await stream.stopCapture()
+        try JSONEncoder().encode(frames).write(to: dir.appendingPathComponent("display.json"), options: .atomic)
+    }
+}
