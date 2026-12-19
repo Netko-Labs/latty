@@ -56,7 +56,7 @@ const binaries = new Map(names.map((name) => [name, binary(name, resolve(values.
 if (values.steady && (values.quick || !(values.visual || values['visual-only'])))
   throw new Error('--steady needs --visual or --visual-only with full samples');
 const mode = [
-  values.steady ? 'steady' : '',
+  values.steady ? 'steady load120' : '',
   values.resources ? 'resources' : '',
   values.quick ? 'quick' : '',
   values['visual-only'] ? '' : 'parser',

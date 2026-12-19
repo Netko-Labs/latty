@@ -4,7 +4,16 @@ import { dirname, join, resolve } from 'node:path';
 
 export const ROOT = resolve(import.meta.dir, '../../..');
 export const PROBE = join(ROOT, 'target/release/examples/terminal_probe');
-export const PROGRAMS = ['latty', 'base', 'ghostty', 'alacritty', 'wezterm', 'rio', 'aot'] as const;
+export const PROGRAMS = [
+  'latty',
+  'base',
+  'ghostty',
+  'alacritty',
+  'wezterm',
+  'rio',
+  'aot',
+  'prior',
+] as const;
 export type Program = (typeof PROGRAMS)[number];
 
 export function program(name: string): Program {
@@ -77,8 +86,20 @@ export function binary(name: Program, apps: string) {
       latty: { host, engine, entry: null },
     };
   }
-  if (name === 'latty' || name === 'base') {
-    const before = name === 'base';
+  if (name === 'latty' || name === 'base' || name === 'prior') {
+    const before = name !== 'latty';
+    // Keep the earlier app, host and engine identical when measuring a
+    // runtime upgrade. Only the executable and its version should differ.
+    const runtime = name === 'prior' ? process.env.LATTY_PRIOR_BUN : process.execPath;
+    if (!runtime) throw new Error('Set LATTY_PRIOR_BUN to the earlier Bun executable');
+    const exe = resolve(runtime);
+    let bunVersion: string = Bun.version;
+    if (name === 'prior') {
+      const version = Bun.spawnSync([exe, '--version']);
+      bunVersion = version.stdout.toString().trim();
+      if (!version.success || !/^\d+\.\d+\.\d+([-+][\w.-]+)?$/.test(bunVersion))
+        throw new Error('Could not identify the earlier Bun runtime');
+    }
     const engine = before
       ? process.env.LATTY_BASE_ENGINE
       : (process.env.LATTY_ENGINE ?? fallback('target/release/latty-engine'));
@@ -97,8 +118,8 @@ export function binary(name: Program, apps: string) {
     return {
       name,
       bounds: size(),
-      exe: process.execPath,
-      version: `Latty (Bun ${Bun.version})`,
+      exe,
+      version: `Latty (Bun ${bunVersion})`,
       latty: { entry, engine: resolve(engine), host: resolve(host) },
     };
   }

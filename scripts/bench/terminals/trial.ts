@@ -39,7 +39,7 @@ export async function trial(target: Binary, settings: Options) {
   const phases = [
     ...(settings.mode.includes('parser') ? parser : []),
     ...(settings.mode.includes('steady')
-      ? ['warm', 'steady', ...(settings.meter ? ['load120', 'rest'] : [])]
+      ? ['warm', 'steady', ...(settings.mode.includes('load120') ? ['load120', 'rest'] : [])]
       : []),
     ...(settings.mode.includes('visual') ? visual : []),
   ];
