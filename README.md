@@ -33,7 +33,7 @@ CPU time and memory across Latty, Ghostty, Alacritty, Rio and WezTerm. See the
 
 ## Build
 
-Needs Bun and Rust. Zig is fetched, pinned, into `.deps/`. The app draws through
+The checkout uses Bun 1.5.0 and Rust. Zig is fetched, pinned, into `.deps/`. The app draws through
 [mirin](https://github.com/Netko-Labs/mirin) with [Dashi](https://github.com/Netko-Labs/dashiOS)'s
 components, both from checkouts beside this one (`../mirin` on `.mirin-branch`, `../dashiOS` on
 `.dashi-branch`). This version needs a Mirin checkout that exports
