@@ -1,49 +1,13 @@
 /** Keep the two clocks and completion criteria separate. A cursor response
  * establishes parser progress. Only observed IDs count as window updates. */
+
 import { readReport } from './archive.ts';
+import { visualSeries } from './markers.ts';
 import { order, type Program, program as parseName } from './programs.ts';
+import { resourceSeries } from './usage.ts';
+import { numbers, object, positive } from './validate.ts';
 
-type Dict = Record<string, unknown>;
-const object = (value: unknown): Dict => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value))
-    throw new Error('Expected an object');
-  return value as Dict;
-};
-
-function positive(value: unknown, zero = false): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (!zero && value === 0))
-    throw new Error('Missing or invalid measurement');
-  return value;
-}
-
-function numbers(value: unknown, count: number, zero = false): number[] {
-  if (!Array.isArray(value) || value.length !== count) throw new Error('Missing or extra samples');
-  return value.map((v) => positive(v, zero));
-}
-
-function indexOfTimes(data: unknown, width: number, limit: number): Map<number, number> {
-  if (!Array.isArray(data)) throw new Error('Missing observer samples');
-  const times = new Map<number, number>();
-  let lastID = -1,
-    lastTime = 0;
-  for (const tuple of data) {
-    const [id = -1, time = 0, arrival = time] = numbers(tuple, width, true);
-    if (
-      !Number.isSafeInteger(id) ||
-      id <= lastID ||
-      id >= limit ||
-      time <= lastTime ||
-      time > arrival
-    )
-      throw new Error(
-        `Invalid observer ordering at ID ${id}/${limit}, tick ${time}, arrival ${arrival}. Previous ID ${lastID}, tick ${lastTime}.`,
-      );
-    times.set(id, time);
-    lastID = id;
-    lastTime = time;
-  }
-  return times;
-}
+export { visualSeries };
 
 function finite(values: number[]): number[] {
   if (!values.length || values.some((v) => !Number.isFinite(v) || v < 0))
@@ -67,78 +31,6 @@ export function p95(values: number[]): number {
 export type Series = Record<string, number[]>;
 const single = (name: string, n: number): Series => ({ [name]: [n] });
 
-export function visualSeries(trial: unknown): Series {
-  const { count, frames, cases, display } = object(trial);
-  const n = positive(count),
-    length = positive(frames);
-  if (!((n === 6 && length === 24) || (n === 30 && length === 120)))
-    throw new Error('Invalid visual sample counts');
-  const raw = object(display);
-  if (raw.inactiveFrames !== 0)
-    throw new Error('The terminal was not in front for every displayed marker');
-  const ms = positive(raw.ratio) / 1e6;
-  const offset = 2 * n + 2;
-  const fast = (length * 3) / 2;
-  const presented = indexOfTimes(raw.events, 3, offset + length * 2 + fast);
-  const posted = indexOfTimes(raw.keys, 2, offset);
-  if (!presented.has(0) || !presented.has(n + 1) || posted.size !== 2 * n)
-    throw new Error('Missing calibration markers or targeted key posts');
-  const result: Series = {};
-  for (const [name, start, amount, hz] of [
-    ['keys', 1, n, 0],
-    ['busy', n + 2, n, 0],
-    ['rows', offset, length, 60],
-    ['screen', offset + length, length, 60],
-    ['fast', offset + length * 2, fast, 120],
-  ] as const) {
-    const phase = object(object(cases)[name]);
-    const data = object(phase.data);
-    if (hz && data.hz !== hz) throw new Error('Unexpected target rate');
-    if (data.first !== start) throw new Error('Unexpected marker range');
-    const begins = numbers(hz ? data.starts : data.received, amount);
-    const sent = numbers(data.sent, amount);
-    const delays: number[] = [],
-      toPty: number[] = [],
-      echo: number[] = [],
-      intervals: number[] = [];
-    for (const [i, at] of begins.entries()) {
-      const id = start + i;
-      const end = sent[i] ?? -1;
-      if (at > end || at < (sent[i - 1] ?? 0)) throw new Error('Inconsistent PTY clock');
-      const visible = presented.get(id);
-      if (hz && i > 0) intervals.push(ms * (at - (begins[i - 1] ?? 0)));
-      if (!visible && hz) continue;
-      const origin = hz ? at : posted.get(id);
-      if (!origin || !visible || origin > at || at > visible)
-        throw new Error('Missing key acknowledgment or inconsistent presentation time');
-      delays.push(ms * (visible - origin));
-      if (!hz) {
-        toPty.push(ms * (at - origin));
-        echo.push(ms * (visible - at));
-      }
-    }
-    if (!delays.length) throw new Error('No visible updates');
-    result[`${name}Ms`] = delays;
-    if (name === 'keys') {
-      result.firstKeyMs = delays.slice(0, 1);
-      result.laterKeysMs = delays.slice(1);
-    }
-    if (hz) {
-      result[`${name}Seen`] = [(100 * delays.length) / amount];
-      // Count a scheduled packet only when its own marker was observed
-      // within 1/60 s of the write. Late and unseen IDs both miss this target.
-      const within = delays.filter((delay) => delay * 60 <= 1000).length;
-      result[`${name}Within`] = [(100 * within) / amount];
-      result[`${name}IntervalMs`] = intervals;
-      result[`${name}CpuPerSecond`] = [(positive(object(phase.stats).cpuMs, true) * hz) / amount];
-    } else {
-      result[`${name}PtyMs`] = toPty;
-      result[`${name}EchoMs`] = echo;
-    }
-  }
-  return result;
-}
-
 export function measurements(trial: unknown): Series {
   const sample = object(trial),
     cases = object(sample.cases);
@@ -158,14 +50,15 @@ export function measurements(trial: unknown): Series {
       out[`${label}CpuPerMiB`] = [positive(object(value.stats).cpuMs, true) / size / times.length];
     }
   }
-  for (const label of ['warm', 'steady']) {
+  for (const label of ['warm', 'steady', 'load120']) {
     if (!cases[label]) continue;
     const step = object(cases[label]),
       data = object(step.data),
       stats = object(step.stats);
+    const hz = label === 'load120' ? 120 : 60;
     if (
-      data.count !== 600 ||
-      data.hz !== 60 ||
+      data.count !== hz * 10 ||
+      data.hz !== hz ||
       positive(data.ns) < 9.95e9 ||
       positive(data.ns) > 10.5e9
     )
@@ -173,7 +66,14 @@ export function measurements(trial: unknown): Series {
     out[`${label}CpuPerSecond`] = [positive(stats.cpuMs, true) / 10];
     out[`${label}MiB`] = [positive(stats.rssMiB)];
   }
+  if (cases.rest) {
+    const stats = object(object(cases.rest).stats);
+    if (positive(stats.elapsedMs) < 4900) throw new Error('Incomplete cooldown');
+    out.restCpuPct = [(100 * positive(stats.cpuMs, true)) / positive(stats.elapsedMs)];
+    out.restMiB = [positive(stats.rssMiB)];
+  }
   if (cases.keys) Object.assign(out, visualSeries(sample));
+  if (Array.isArray(sample.processes)) Object.assign(out, resourceSeries(cases, sample.processes));
   if (!cases.keys && !cases.idle) throw new Error('No recognized workloads');
   out.endMiB = [positive(object(object(cases.fast ?? cases.tui).stats).rssMiB)];
   return out;
@@ -199,6 +99,36 @@ function validateOrder(names: Program[], trials: unknown[]) {
     if (row.round !== round + 1 || row.program !== order(names, round)[i % names.length])
       throw new Error('Unexpected trial order');
   }
+}
+
+type Settings = { mode: string; cols: unknown; rows: unknown };
+
+export function checkedMeasurements(item: unknown, { mode, cols, rows }: Settings) {
+  const t = object(item);
+  const cases = object(t.cases);
+  const detailed = mode.includes('resources');
+  const steady = mode.includes('steady');
+  if (
+    t.cols !== cols ||
+    t.rows !== rows ||
+    t.count !== (mode.includes('quick') ? 6 : 30) ||
+    !!cases.keys !== mode.includes('visual') ||
+    !!cases.warm !== steady ||
+    !!cases.steady !== steady ||
+    !!cases.load120 !== (steady && detailed) ||
+    !!cases.rest !== !!cases.load120 ||
+    !!cases.idle !== mode.includes('parser') ||
+    !t.version
+  )
+    throw new Error('Configuration changed between runs');
+  const values = measurements(t);
+  if (detailed !== !!values.endFootprintMiB?.length)
+    throw new Error('Missing or unexpected process counters');
+  if (detailed && (t.program === 'latty' || t.program === 'base' || t.program === 'aot')) {
+    if (!Array.isArray(t.processes) || t.processes.toSorted().join('/') !== 'driver/engine/gui')
+      throw new Error('Expected one Latty driver, host and engine');
+  }
+  return values;
 }
 
 export function summarize(input: unknown): Summary {
@@ -229,31 +159,34 @@ export function summarize(input: unknown): Summary {
         cases = object(t.cases);
       if (
         t.round !== all.length + 1 ||
-        t.cols !== cols ||
-        t.rows !== rows ||
-        t.count !== (mode.includes('quick') ? 6 : 30) ||
-        !!cases.keys !== mode.includes('visual') ||
-        !!cases.warm !== mode.includes('steady') ||
-        !!cases.steady !== mode.includes('steady') ||
-        !!cases.idle !== mode.includes('parser') ||
-        !t.version ||
         (versions.has(program) && versions.get(program) !== t.version)
       )
         throw new Error('Configuration changed between runs');
+      const values = checkedMeasurements(t, { mode, cols, rows });
       versions.set(program, t.version);
       if (t.display) {
         const hz = positive(object(t.display).hz);
         if (rate && rate !== hz) throw new Error('Display changed');
         rate = hz;
       }
-      for (const label of ['plain', 'logs', 'tui', 'rows', 'screen', 'fast', 'warm', 'steady']) {
+      for (const label of [
+        'plain',
+        'logs',
+        'tui',
+        'rows',
+        'screen',
+        'fast',
+        'warm',
+        'steady',
+        'load120',
+      ]) {
         if (!cases[label]) continue;
         const bytes = positive(object(object(cases[label]).data).bytes);
         if (sizes.has(label) && bytes !== sizes.get(label))
           throw new Error('Workload byte count changed');
         sizes.set(label, bytes);
       }
-      all.push(measurements(t));
+      all.push(values);
     }
     if (all.length !== n) throw new Error(`Missing run of ${program}`);
     const fields: Record<string, Metric> = {};
@@ -276,7 +209,7 @@ export function summarize(input: unknown): Summary {
 // An interrupted attempt never displaces a completed result.
 export function resumeTrials(
   saved: unknown,
-  current: { names: Program[]; rounds: number; start: string; trials: unknown[] },
+  current: Settings & { names: Program[]; rounds: number; start: string; trials: unknown[] },
 ) {
   const { start, trials, ...actual } = object(saved);
   const { start: _start, trials: _trials, ...expected } = current;
@@ -288,7 +221,7 @@ export function resumeTrials(
   )
     throw new Error('Incompatible or finished checkpoint');
   validateOrder(current.names, trials);
-  for (const item of trials) measurements(item);
+  for (const item of trials) checkedMeasurements(item, current);
   return { start, trials };
 }
 

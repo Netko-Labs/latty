@@ -136,6 +136,25 @@ test('a fixed time budget counts neither skipped updates nor late ones', () => {
   expect(visualSeries(t).rowsWithin?.[0]).toBeCloseTo(100 / 24);
 });
 
+test('a 120 Hz marker gets one frame only within 8.33 ms of its own write', () => {
+  const run = visual();
+  const events = run.display.events;
+  // ID 62 took 8 ms, 63 took 9 ms, 64 was skipped. The rest took 20 ms.
+  run.display.events = events
+    .filter(([id]) => id !== 64)
+    .map(([id, time, arrival]) =>
+      id === 62 || id === 63
+        ? [id, id * 100 + (id === 62 ? 18 : 19), id * 100 + 40]
+        : [id ?? 0, time ?? 0, arrival ?? 0],
+    );
+  const test = run.cases.fast;
+  Object.assign(test.stats, { footprintByProcessMiB: [2] });
+  const result = visualSeries(run);
+  expect(result.fastSeen?.[0]).toBeCloseTo((100 * 35) / 36);
+  expect(result.fastWithin?.[0]).toBeCloseTo((100 * 2) / 36);
+  expect(result.fastOneFrameWithin?.[0]).toBeCloseTo(100 / 36);
+});
+
 test('reported coverage pools raw counts even if the median run differs', () => {
   const rates = { n: 3, median: 100, p95: 100, runs: [100, 100, 100 / 3] };
   expect(headline('fastSeen', rates, 24)).toEqual({ n: 84, value: (100 * 84) / 108 });

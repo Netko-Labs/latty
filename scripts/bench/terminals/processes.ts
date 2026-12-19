@@ -1,8 +1,16 @@
 /** Sum CPU and RSS across the terminal's processes. Exclude the workload
  * and its descendants. The external runner and observer are outside this tree. */
 import { realpathSync } from 'node:fs';
+import { type Detail, memory, resourceSample } from './usage.ts';
 
-export type Usage = { pid: number; ppid: number; cpu: number; rss: number; path: string };
+export type Usage = {
+  pid: number;
+  ppid: number;
+  cpu: number;
+  rss: number;
+  path: string;
+  detail?: Detail;
+};
 
 export function parsePs(text: string): Usage[] {
   const rows: Usage[] = [];
@@ -41,10 +49,11 @@ export function members(all: Usage[], root: number, probe: number) {
   return selected.sort((a, b) => a.pid - b.pid);
 }
 
-export function sample(root: number, probe: number): Usage[] {
+export function sample(root: number, probe: number, meter?: string): Usage[] {
   const ps = Bun.spawnSync(['/bin/ps', '-axww', '-o', 'pid=,ppid=,time=,rss=,comm=']);
   if (!ps.success) throw new Error('Cannot sample process usage');
-  return members(parsePs(ps.stdout.toString()), root, probe);
+  const group = members(parsePs(ps.stdout.toString()), root, probe);
+  return meter ? resourceSample(group, meter) : group;
 }
 
 export function guiPid(group: Usage[], host: string | undefined, root: number): number {
@@ -66,5 +75,6 @@ export function cost(start: Usage[], end: Usage[], elapsedMs: number) {
     cpuMs: cpu.reduce((a, b) => a + b, 0),
     rssMiB: end.reduce((a, p) => a + p.rss, 0),
     byProcess: cpu,
+    ...memory(start, end),
   };
 }

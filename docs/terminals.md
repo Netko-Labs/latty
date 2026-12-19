@@ -277,6 +277,7 @@ Omit `base` and both environment variables to compare just the five apps. For an
 number of builds use twice as many rounds as builds to balance the preceding program.
 Use `--visual-only` for the window phases. With `--visual` or `--visual-only`,
 `--steady` adds two ten-second foreground CPU measurements before observation.
+See [CPU and memory](benchmarks/resources.md) for `--resources`, `aot` and the sustained 120 Hz test.
 Use `--quick` to check setup without those long measurements. Each run needs a new
 output path. A completed trial is saved atomically. A measurement that fails
 validation is written alongside it as `*.rejected-*.json` and never enters
