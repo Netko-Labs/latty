@@ -26,7 +26,12 @@ fn terminal_frame() {
         format!("\x1b[H{}", "A".repeat(172 * 43)).into_bytes(),
         format!("\x1b[H{}", "B".repeat(172 * 43)).into_bytes(),
     ];
-    for (name, input) in [("row", sparse), ("plain", plain), ("styled", screens)] {
+    for (name, input) in [
+        ("row", sparse),
+        ("plain", plain),
+        ("styled", screens.clone()),
+        ("templates", screens),
+    ] {
         let mut vt = Vt::new(172, 43, -1).unwrap();
         vt.frame(true);
         let mut times = Vec::new();
@@ -35,7 +40,10 @@ fn terminal_frame() {
         for i in 0..220 {
             let start = Instant::now();
             vt.feed(&input[i % 2]);
-            let frame = vt.frame(false).expect("changed rows");
+            let mut frame = vt.frame(false).expect("changed rows");
+            if name == "templates" {
+                frame.share_row_styles();
+            }
             rows += frame.lines.len();
             let line = serde_json::to_string(&Output::Frame(frame)).unwrap();
             bytes += black_box(line.len());

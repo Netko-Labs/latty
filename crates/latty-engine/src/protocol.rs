@@ -3,13 +3,14 @@
 
 mod activity;
 mod output;
+mod templates;
 #[cfg(test)]
 mod tests;
 
 use serde::Deserialize;
 
 pub(crate) use activity::{Kind, Progress, Report, Status};
-pub(crate) use output::{Cursor, Frame, Line, Mark, Output, Span};
+pub(crate) use output::{Color, Cursor, Frame, Line, Mark, Output, Span};
 
 /// From the app (stdin).
 #[derive(Debug, Deserialize, PartialEq)]
@@ -134,7 +135,7 @@ pub(crate) enum Phase {
 
 /// `#rrggbb`, as the app writes colors.
 pub(crate) fn hex(r: u8, g: u8, b: u8) -> String {
-    format!("#{r:02x}{g:02x}{b:02x}")
+    Color::Rgb([r, g, b]).text(&mut [0; 7]).to_owned()
 }
 
 /// `#rrggbb` as its three channels; None for anything else.

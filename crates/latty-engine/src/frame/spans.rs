@@ -2,7 +2,7 @@
 //! like-styled text.
 
 use crate::ghostty::{self, ffi_generated as ffi};
-use crate::protocol::{Span, hex};
+use crate::protocol::{Color, Span};
 use crate::vt::{Vt, sized, sized_free};
 
 // The header's GHOSTTY_STYLE_FLAG_* (style.h): cast macros, which bindgen leaves out.
@@ -15,8 +15,7 @@ const UNDERLINE: ffi::GhosttyStyleFlags = 0x7 << ffi::GHOSTTY_STYLE_UNDERLINE_SH
 
 type Rgb = [u8; 3];
 
-/// Compare the compact style while walking cells. Only a new span allocates
-/// its string and formats colours for the wire.
+/// Compare the compact style while walking cells. Only a new span needs a string.
 #[derive(Default, Clone, Copy, PartialEq)]
 pub(super) struct Look {
     pub(super) flags: ffi::GhosttyStyleFlags,
@@ -28,13 +27,9 @@ pub(super) struct Look {
 impl Look {
     fn span(self, x: u16, w: u16, text: String) -> Span {
         let has = |flag| self.flags & flag != 0;
-        let encode = |[r, g, b]: Rgb| hex(r, g, b);
-        let (fg, bg) = (self.fg.map(encode), self.bg.map(encode));
+        let (fg, bg) = (self.fg.map(Color::Rgb), self.bg.map(Color::Rgb));
         let (fg, bg) = if has(INVERSE) {
-            (
-                bg.or_else(|| Some("bg".into())),
-                fg.or_else(|| Some("fg".into())),
-            )
+            (bg.or(Some(Color::Ground)), fg.or(Some(Color::Ink)))
         } else {
             (fg, bg)
         };
@@ -89,7 +84,12 @@ impl Row {
             return;
         }
         let text = match letter {
-            Some(c) => String::from(c),
+            Some(c) => {
+                // Leave room for another letter without growing every run twice.
+                let mut value = String::with_capacity(8);
+                value.push(c);
+                value
+            }
             None => codepoints
                 .iter()
                 .filter_map(|&c| char::from_u32(c))
@@ -110,6 +110,7 @@ impl Vt {
         // Reuse storage for the common case. Longer clusters get a second read.
         let mut points = [0u32; 32];
         let mut extra = Vec::new();
+        let mut previous = None;
         // SAFETY: the iterator and cells belong to this Vt. Selection, style
         // and grapheme reads finish before advancing the row or render state.
         unsafe {
@@ -128,25 +129,29 @@ impl Vt {
                     ffi::GhosttyCellWide_GHOSTTY_CELL_WIDE_WIDE => 2,
                     _ => 1,
                 };
-                let mut style: ffi::GhosttyStyle = sized_free();
-                let mut fg = ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 };
-                let mut bg = fg;
-                ghostty::cells::style(self.cells, &mut style);
-                let look = Look {
-                    flags: style.flags
-                        & (BOLD | ITALIC | FAINT | INVERSE | STRIKETHROUGH | UNDERLINE),
-                    fg: ghostty::cells::foreground(self.cells, &mut fg)
-                        .then_some([fg.r, fg.g, fg.b]),
-                    bg: ghostty::cells::background(self.cells, &mut bg)
-                        .then_some([bg.r, bg.g, bg.b]),
-                    selected: selected && x >= selection.start_x && x <= selection.end_x,
-                };
                 let mut buf = ffi::GhosttyCodepointBuffer {
                     ptr: points.as_mut_ptr(),
                     cap: points.len(),
                     len: 0,
                 };
                 ghostty::cells::graphemes(self.cells, &mut buf);
+                // Only a cell with text gets its whole look from the style.
+                // An empty cell can carry a background in its content instead.
+                // Style IDs are local to a page. Never reuse one across rows.
+                let mut id = 0;
+                let mut look = if buf.len > 0 && ghostty::cell::style_id(raw, &mut id) {
+                    match previous {
+                        Some((key, look)) if key == id => look,
+                        _ => {
+                            let look = self.cell_look();
+                            previous = Some((id, look));
+                            look
+                        }
+                    }
+                } else {
+                    self.cell_look()
+                };
+                look.selected = selected && x >= selection.start_x && x <= selection.end_x;
                 if buf.len > points.len() {
                     extra.resize(buf.len, 0);
                     buf.ptr = extra.as_mut_ptr();
@@ -159,6 +164,24 @@ impl Vt {
             }
         }
         row.spans
+    }
+
+    /// # Safety
+    /// The cells iterator is on a cell of the current render state.
+    unsafe fn cell_look(&self) -> Look {
+        let mut style: ffi::GhosttyStyle = sized_free();
+        let mut fg = ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 };
+        let mut bg = fg;
+        // SAFETY: each getter reads from this cell into its typed output.
+        unsafe {
+            ghostty::cells::style(self.cells, &mut style);
+            Look {
+                flags: style.flags & (BOLD | ITALIC | FAINT | INVERSE | STRIKETHROUGH | UNDERLINE),
+                fg: ghostty::cells::foreground(self.cells, &mut fg).then_some([fg.r, fg.g, fg.b]),
+                bg: ghostty::cells::background(self.cells, &mut bg).then_some([bg.r, bg.g, bg.b]),
+                selected: false,
+            }
+        }
     }
 }
 

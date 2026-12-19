@@ -118,6 +118,7 @@ export function engineArgs(
   const cwd = options.cwd ?? home;
   return [
     binary,
+    '--row-templates',
     '--cols',
     String(size.cols),
     '--rows',

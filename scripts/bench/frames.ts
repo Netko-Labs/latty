@@ -9,6 +9,7 @@ async function capture(pass: number): Promise<Frame> {
   const child = Bun.spawn(
     [
       engine,
+      '--row-templates',
       '--cols',
       '172',
       '--rows',

@@ -78,6 +78,7 @@ reads! {
         style: GhosttyStyle = GhosttyRenderStateRowCellsData_GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE;
     }
     cell: GhosttyCell, ghostty_cell_get {
+        style_id: GhosttyStyleId = GhosttyCellData_GHOSTTY_CELL_DATA_STYLE_ID;
         wide: GhosttyCellWide = GhosttyCellData_GHOSTTY_CELL_DATA_WIDE;
     }
 }

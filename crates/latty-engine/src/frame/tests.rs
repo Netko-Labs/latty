@@ -82,3 +82,44 @@ fn key_at_bottom_has_no_frame_until_the_program_echoes() {
         assert!(vt.frame(false).is_some());
     }
 }
+
+#[test]
+fn tty_colours_keep_exact_rgb_and_inverse_defaults() {
+    let mut vt = crate::vt::Vt::new(45, 2, -1).unwrap();
+    vt.feed(b"\x1b[38;2;1;171;255;48;2;255;0;9mred\x1b[7mrev\x1b[0;7minverse\x1b[0mplain");
+    let frame = vt.frame(true).unwrap();
+    let row = serde_json::to_value(&frame.lines[0].spans).unwrap();
+    assert_eq!(row[0]["fg"], "#01abff");
+    assert_eq!(row[0]["bg"], "#ff0009");
+    assert_eq!(row[1]["s"], "rev");
+    assert_eq!(row[1]["fg"], "#ff0009");
+    assert_eq!(row[1]["bg"], "#01abff");
+    assert_eq!(row[2]["fg"], "bg");
+    assert_eq!(row[2]["bg"], "fg");
+    assert!(row[3].get("fg").is_none());
+    assert!(row[3].get("bg").is_none());
+}
+
+#[test]
+fn erased_cells_can_have_their_own_background_between_default_letters() {
+    let mut vt = crate::vt::Vt::new(15, 2, -1).unwrap();
+    vt.feed(b"abc\x1b[48;2;23;34;56m\x1b[3X\x1b[3C\x1b[0mxyz");
+    let frame = vt.frame(true).unwrap();
+    let row = serde_json::to_value(&frame.lines[0].spans).unwrap();
+    assert_eq!(row[0]["s"], "abc");
+    assert_eq!(row[1]["s"], "   ");
+    assert_eq!(row[1]["bg"], "#172238");
+    assert_eq!(row[2]["x"], 6);
+    assert!(row[2].get("bg").is_none());
+}
+
+#[test]
+fn a_palette_change_refreshes_the_same_style_id() {
+    let mut vt = crate::vt::Vt::new(15, 2, -1).unwrap();
+    vt.feed(b"\x1b[31mfirst");
+    let before = vt.frame(true).unwrap().lines[0].spans[0].fg;
+    vt.feed(b"\x1b]4;1;rgb:ff/ee/ab\x07");
+    let after = vt.frame(true).unwrap().lines[0].spans[0].fg;
+    assert_ne!(before, after);
+    assert_eq!(after, Some(crate::protocol::Color::Rgb([255, 238, 171])));
+}

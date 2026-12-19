@@ -27,7 +27,18 @@ async function run(visible: boolean, updates: number) {
   const engine = engineBinary();
   if (!engine) throw new Error('Build the release engine first');
   const child = Bun.spawn(
-    [engine, '--cols', '172', '--rows', '43', '--', process.execPath, import.meta.path, '--paint'],
+    [
+      engine,
+      '--row-templates',
+      '--cols',
+      '172',
+      '--rows',
+      '43',
+      '--',
+      process.execPath,
+      import.meta.path,
+      '--paint',
+    ],
     { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
   );
   const watchdog = setTimeout(() => child.kill(), 10000 + updates * 200);

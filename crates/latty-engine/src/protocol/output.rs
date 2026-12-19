@@ -1,7 +1,40 @@
 //! What latty-engine sends the app: frames and the shell integration's news.
 
 use super::{Progress, Report};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+
+/// Keep a span's colours inline. Even a short "#rrggbb" used to allocate
+/// one String per colour, to be copied straight into the frame and freed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Color {
+    Ink,
+    Ground,
+    Rgb([u8; 3]),
+}
+
+impl Color {
+    pub(super) fn text(self, buf: &mut [u8; 7]) -> &str {
+        match self {
+            Self::Ink => "fg",
+            Self::Ground => "bg",
+            Self::Rgb(channels) => {
+                const HEX: &[u8; 16] = b"0123456789abcdef";
+                buf[0] = b'#';
+                for (i, byte) in channels.into_iter().enumerate() {
+                    buf[1 + i * 2] = HEX[usize::from(byte >> 4)];
+                    buf[2 + i * 2] = HEX[usize::from(byte & 15)];
+                }
+                std::str::from_utf8(buf).expect("only ASCII hex digits and #")
+            }
+        }
+    }
+}
+
+impl Serialize for Color {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.text(&mut [0; 7]))
+    }
+}
 
 /// To the app (stdout).
 #[derive(Debug, Serialize)]
@@ -103,10 +136,12 @@ pub(crate) struct Cursor {
     pub style: &'static str,
 }
 
-#[derive(Debug, Serialize, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Line {
     pub y: u16,
     pub spans: Vec<Span>,
+    /// Index of an earlier complete row in this frame, never another frame.
+    pub(super) like: Option<usize>,
 }
 
 /// A run of cells drawn alike, from column `x`, `w` cells wide: the app puts
@@ -118,9 +153,9 @@ pub(crate) struct Span {
     pub x: u16,
     pub w: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fg: Option<String>,
+    pub fg: Option<Color>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub bg: Option<String>,
+    pub bg: Option<Color>,
     #[serde(skip_serializing_if = "is_false")]
     pub b: bool,
     #[serde(skip_serializing_if = "is_false")]
