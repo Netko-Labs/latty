@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { hostTextAntialiasing, setAppearanceSource, TextSelectionLook } from '@dashi/ui';
 import { render, spawnNativeHost } from '@mirinjs/metal';
 import type { ReactElement } from 'react';
+import { paths } from '../launch.ts';
 import { hostClipboard } from './clipboard.ts';
 import { closeRequests } from './close.ts';
 import { flavor } from './flavor.ts';
@@ -11,16 +11,14 @@ import { hostAppearance } from './lib/appearance.ts';
 import { MenuHostContext } from './menus.ts';
 import type { AppOptions, AppWindow } from './types.ts';
 
-const SIBLING_MIRIN = join(import.meta.dir, '../../../mirin/crates/mirin-metal/target');
-
-/** `--host PATH`, else a path among the arguments, else `LATTY_METAL_HOST`, else the sibling mirin build. */
+/** `--host PATH`, else a path among the arguments, else `LATTY_METAL_HOST`, else the bundled or sibling host. */
 export function hostBinary(
   argv: readonly string[] = Bun.argv.slice(2),
   env: Record<string, string | undefined> = process.env,
 ): string {
   const flag = argv.indexOf('--host');
   const named = flag >= 0 ? argv[flag + 1] : argv.find((arg) => arg.includes('/'));
-  return named ?? env.LATTY_METAL_HOST ?? join(SIBLING_MIRIN, 'release/mirin-metal-host');
+  return named ?? env.LATTY_METAL_HOST ?? paths.host;
 }
 
 export function runApp(

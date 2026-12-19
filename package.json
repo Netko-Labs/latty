@@ -5,6 +5,7 @@
   "scripts": {
     "libghostty": "bun scripts/libghostty.ts",
     "bindings": "scripts/regen-bindings",
+    "build:app": "bun scripts/build-app.ts",
     "fmt-lint": "biome check . && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
     "fmt-lint:fix": "biome check --fix . && cargo fmt",
     "typecheck": "tsc --noEmit",
