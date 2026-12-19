@@ -1,4 +1,4 @@
-/** NODE_ENV=production bun scripts/bench/driver.tsx [samples] [optional wire file] [--views] */
+/** NODE_ENV=production bun scripts/bench/driver.tsx [samples] [optional wire file] [--views] [--mixed] */
 import { type NativeTransport, render } from '@mirinjs/metal';
 import { DARK_TERMINAL } from '../../app/lib/palette.ts';
 import { applyFrame, parseEngineLine } from '../../app/lib/screen.ts';
@@ -9,10 +9,13 @@ import { captureFrames, type Workload, wire, workloads } from './frames.ts';
 
 if (process.env.NODE_ENV !== 'production') throw new Error('Run with NODE_ENV=production');
 const views = Bun.argv.includes('--views');
-const [count, file] = Bun.argv.slice(2).filter((value) => value !== '--views');
+const mixed = Bun.argv.includes('--mixed');
+const [count, file] = Bun.argv
+  .slice(2)
+  .filter((value) => value !== '--views' && value !== '--mixed');
 const samples = Number(count ?? 80);
 if (!Number.isSafeInteger(samples) || samples < 1) throw new Error('Expected a sample count');
-const frames = await captureFrames();
+const frames = await captureFrames(mixed);
 const store = new ScreenStore();
 store.update(1, (screen) => applyFrame(screen, frames[0]));
 const quiet = (): void => {};
@@ -67,7 +70,7 @@ async function measure(mode: Workload) {
   const patches: number[] = [];
   const warmups = 12;
   for (let i = 0; i < samples + warmups; i++) {
-    const value = mode === 'stream' ? wire(frames[0], mode, i) : cases[i % 2 === 0 ? 0 : 1];
+    const value = mode === 'stream' ? wire(frames[0], mode, i, mixed) : cases[i % 2 === 0 ? 0 : 1];
     const before = sent;
     pending = Promise.withResolvers();
     const start = Bun.nanoseconds();

@@ -3,7 +3,7 @@
 import type { Series } from './metrics.ts';
 import { numbers, object, positive } from './validate.ts';
 
-function indexOfTimes(data: unknown, width: number, limit: number): Map<number, number> {
+export function indexOfTimes(data: unknown, width: number, limit: number): Map<number, number> {
   if (!Array.isArray(data)) throw new Error('Missing observer samples');
   const times = new Map<number, number>();
   let lastID = -1,
@@ -27,6 +27,15 @@ function indexOfTimes(data: unknown, width: number, limit: number): Map<number, 
   return times;
 }
 
+/** The 120 Hz stream has 1.5 times as many writes as each 60 Hz stream. */
+export function scheduledFrames(mode: string) {
+  if (mode.includes('long-visual')) {
+    if (mode.includes('quick')) throw new Error('Long samples cannot be quick');
+    return 800;
+  }
+  return mode.includes('quick') ? 24 : 120;
+}
+
 /** Aligned to the original writes so a missed marker never moves a later
  * update into its slot. Collect only when building the interactive report. */
 export type Traces = Partial<Record<'fast' | 'screen', (number | null)[]>>;
@@ -35,7 +44,7 @@ export function visualSeries(trial: unknown, traces?: Traces): Series {
   const { count, frames, cases, display } = object(trial);
   const n = positive(count),
     length = positive(frames);
-  if (!((n === 6 && length === 24) || (n === 30 && length === 120)))
+  if (!((n === 6 && length === 24) || (n === 30 && (length === 120 || length === 800))))
     throw new Error('Invalid visual sample counts');
   const raw = object(display);
   if (raw.inactiveFrames !== 0)

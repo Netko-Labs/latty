@@ -24,11 +24,13 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     let count: Int
     private var frames: Frames
     private var latest = -1
+    private let bits: Int
     private var expected = 0
     private var fault: String?
     private var stopped = false
 
-    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int) {
+    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int, framesPerPhase: Int) {
+        bits = framesPerPhase > 120 ? 13 : 10
         owner = app
         count = n
         var clock = mach_timebase_info_data_t()
@@ -58,7 +60,7 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
               let time = attachment[.displayTime] as? UInt64, time > 0,
               let image = buffer.imageBuffer else { return }
         let arrival = mach_absolute_time()
-        guard let id = Self.decode(image) else {
+        guard let id = Self.decode(image, bits: bits) else {
             frames.invalid += 1
             return
         }
@@ -68,7 +70,7 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         frames.events.append([UInt64(id), time, arrival])
         // Each key has to be acknowledged on screen before we send another.
         // The second sequence starts with an extra marker after the idle test.
-        guard id == expected, id < 2 * count + 1, id != count else { return }
+        guard count > 0, id == expected, id < 2 * count + 1, id != count else { return }
         expected = id + 1 == count ? count + 1 : id + 1
         let delay = 47 + ((id * 73) % 41)
         queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
@@ -99,7 +101,7 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     // Find the guard strips in the middle of the window. Estimate the cell
     // positions from these edges to accommodate padding and title bar height.
-    private static func decode(_ buffer: CVPixelBuffer) -> Int? {
+    private static func decode(_ buffer: CVPixelBuffer, bits: Int) -> Int? {
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
               CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -121,8 +123,8 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                   right - left > width/2 else { continue }
             var code = 0
             var matched = true
-            for bit in 1...10 {
-                let x = left + (right - left + 1) * (2*bit+1) / 24
+            for bit in 1...bits {
+                let x = left + (right - left + 1) * (2*bit+1) / (2 * (bits+2))
                 let blue = p[x*4], green = p[x*4+1]
                 if !dominant(max(green, blue), min(green, blue), p[x*4+2]) {
                     matched = false
@@ -167,10 +169,15 @@ private struct Observe {
             }
             throw Problem("The terminal did not become active")
         }
-        guard args.count == 4, let count = Int(args[2]), [6, 30].contains(count) else {
-            throw Problem("Expected a sample count and run directory")
+        // Direct host playback has no input phase. It never posts a key.
+        let playback = args[2] == "--playback"
+        let count = playback ? 0 : (Int(args[2]) ?? -1)
+        guard args.count == 5, let length = Int(args[4]),
+              (playback && length == 800) || (count == 6 && length == 24)
+                || (count == 30 && [120, 800].contains(length)) else {
+            throw Problem("Expected key count, run directory and visual sample count")
         }
-        guard CGPreflightScreenCaptureAccess(), CGPreflightPostEventAccess() else {
+        guard CGPreflightScreenCaptureAccess(), playback || CGPreflightPostEventAccess() else {
             throw Problem("Window observation and targeted events need existing macOS permissions")
         }
         let dir = URL(fileURLWithPath: args[3], isDirectory: true)
@@ -196,12 +203,13 @@ private struct Observe {
             return content.displays.contains { $0.displayID == id && $0.frame.contains(
                 CGPoint(x: window.frame.midX, y: window.frame.midY)) }
         }
-        let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0)
+        let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0, framesPerPhase: length)
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let stream = SCStream(filter: filter, configuration: config, delegate: reader)
         try stream.addStreamOutput(reader, type: .screen, sampleHandlerQueue: reader.queue)
         try await stream.startCapture()
-        try Data().write(to: dir.appendingPathComponent("observing"))
+        let basis = try reader.result(stopping: false).ratio
+        try JSONEncoder().encode(basis).write(to: dir.appendingPathComponent("observing"), options: .atomic)
         let start = ProcessInfo.processInfo.systemUptime
         while !FileManager.default.fileExists(atPath: dir.appendingPathComponent("finish").path) {
             let elapsed = ProcessInfo.processInfo.systemUptime - start

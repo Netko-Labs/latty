@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { scheduledFrames } from './markers.ts';
 import { cost, guiPid, sample } from './processes.ts';
 import { type Binary, launch, ROOT } from './programs.ts';
 
@@ -96,7 +97,7 @@ export async function trial(target: Binary, settings: Options) {
       wall < started ||
       wall > Date.now() + 20 ||
       count !== (quick ? 6 : 30) ||
-      frames !== (quick ? 24 : 120) ||
+      frames !== scheduledFrames(settings.mode) ||
       JSON.stringify(phases) !== JSON.stringify(announced)
     )
       throw new Error('Invalid workload configuration');
@@ -130,7 +131,7 @@ export async function trial(target: Binary, settings: Options) {
     for (const name of phases) {
       if (name === 'keys') {
         if (!settings.observer) throw new Error('Missing macOS window observer');
-        observer = Bun.spawn([settings.observer, String(gui), String(count), dir], {
+        observer = Bun.spawn([settings.observer, String(gui), String(count), dir, String(frames)], {
           stdin: 'ignore',
           stdout: 'ignore',
           stderr: 'inherit',

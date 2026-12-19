@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { archive, parseArchive } from '../../scripts/bench/terminals/archive.ts';
 import { driver } from '../../scripts/bench/terminals/builds.ts';
+import { scheduledFrames, type Traces } from '../../scripts/bench/terminals/markers.ts';
 import {
+  checkedMeasurements,
   headline,
   measurements,
   median,
@@ -14,6 +16,7 @@ import {
 import { cost, members, parsePs } from '../../scripts/bench/terminals/processes.ts';
 import { order, PROGRAMS, pixelSize, program } from '../../scripts/bench/terminals/programs.ts';
 import { data, update } from '../../scripts/bench/terminals/report.ts';
+import { range, visual } from './support/visual.ts';
 
 test('the run header fingerprints the resolved TypeScript sources and React runtime', async () => {
   const entry = join(import.meta.dir, '../main.tsx');
@@ -73,43 +76,27 @@ test('resource samples exclude the probe and unrelated programs', () => {
   expect(() => members(ps, 30, 91)).toThrow();
 });
 
-const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-
-function visual() {
-  const keys = range(14)
-    .filter((i) => i !== 0 && i !== 7)
-    .map((i) => [i, i * 100]);
-  const events = range(98)
-    .filter((i) => i !== 16)
-    .map((i) => [i, i * 100 + 30, i * 100 + 33]);
-  function phase(first: number, n: number, hz: number) {
-    const times = range(n).map((i) => 100 * (first + i) + 10);
-    return {
-      data: {
-        first,
-        starts: times,
-        received: times,
-        sent: times.map((t) => t + 1),
-        hz,
-        bytes: 1024,
-      },
-      stats: { cpuMs: 4, rssMiB: 15 },
-    };
-  }
-  return {
-    count: 6,
-    frames: 24,
-    readyMs: 40,
-    display: { keys, events, ratio: 1e6, hz: 120, inactiveFrames: 0 },
-    cases: {
-      keys: phase(1, 6, 0),
-      busy: phase(8, 6, 0),
-      rows: phase(14, 24, 60),
-      screen: phase(38, 24, 60),
-      fast: phase(62, 36, 120),
-    },
-  };
-}
+test('long samples keep unique markers and charge every scheduled write', () => {
+  const mode = 'long-visual';
+  const frames = scheduledFrames(mode);
+  expect(frames).toBe(800);
+  expect(() => scheduledFrames('quick long-visual')).toThrow();
+  const run = visual(30, frames);
+  expect(run.display.events.pop()?.[0]).toBe(2861);
+  const trace: Traces = {};
+  const values = visualSeries(run, trace);
+  expect(values.fastMs).toHaveLength(1199);
+  expect(trace.fast).toHaveLength(1200);
+  expect(trace.fast?.at(-1)).toBeNull();
+  expect(values.fastSeen?.[0]).toBeCloseTo((100 * 1199) / 1200);
+  expect(values.screenMs).toHaveLength(800);
+  const settings = { mode: 'visual', cols: 93, rows: 23 };
+  expect(() => checkedMeasurements({ ...run, ...settings, version: 'v1' }, settings)).toThrow(
+    'Configuration',
+  );
+  run.display.events.push([2862, 300000, 300001]);
+  expect(() => visualSeries(run)).toThrow('ordering');
+});
 
 test('key timing uses the compositor clock, and absent paced rows stay in coverage', () => {
   const v = visualSeries(visual());
