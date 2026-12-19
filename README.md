@@ -55,8 +55,8 @@ name other builds; `LATTY_INTEGRATION=0` starts shells without the shell integra
 ### Compiled app
 
 After `bun install` and the libghostty build, run `bun run build:app`. This builds
-the two release binaries and uses Bun 1.5's experimental ahead-of-time compiler
-for the React driver. Start `target/app/latty` or `target/app/latty -e htop`.
+the two release binaries and uses [`bun compile`](https://bun.com/blog/bun-v1.5)
+to compile the React driver ahead of time. Start `target/app/latty` or `target/app/latty -e htop`.
 Keep the three executables and the `integration` directory together. You can move
 the folder. The same host and engine overrides work in both builds.
 
