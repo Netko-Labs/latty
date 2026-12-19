@@ -7,7 +7,13 @@ import { type Binary, launch, ROOT } from './programs.ts';
 const parser = ['idle', 'queries', 'plain', 'logs', 'tui'];
 const visual = ['keys', 'busy', 'rows', 'screen', 'fast'];
 
-export type Options = { mode: string; observer?: string; cols: number; rows: number };
+export type Options = {
+  mode: string;
+  observer?: string;
+  meter?: string;
+  cols: number;
+  rows: number;
+};
 
 function checkChild(child: Bun.Subprocess, name: string) {
   if (child.exitCode !== null || child.signalCode !== null)
@@ -32,7 +38,9 @@ export async function trial(target: Binary, settings: Options) {
   const touch = (name: string) => writeFileSync(path(name), '');
   const phases = [
     ...(settings.mode.includes('parser') ? parser : []),
-    ...(settings.mode.includes('steady') ? ['warm', 'steady'] : []),
+    ...(settings.mode.includes('steady')
+      ? ['warm', 'steady', ...(settings.meter ? ['load120', 'rest'] : [])]
+      : []),
     ...(settings.mode.includes('visual') ? visual : []),
   ];
   let observer: Bun.Subprocess | undefined;
@@ -80,8 +88,11 @@ export async function trial(target: Binary, settings: Options) {
     )
       throw new Error('Invalid workload configuration');
     const readyMs = wall - started;
-    const initial = sample(app.pid, pid);
-    const gui = guiPid(initial, target.latty?.host, app.pid);
+    const root = app.pid;
+    const group = () => sample(root, pid, settings.meter);
+    // During startup the GUI can still be mapping its resources. Only
+    // process identity is needed to give the correct window focus.
+    const gui = guiPid(sample(root, pid), target.latty?.host, app.pid);
     if (settings.observer) {
       const focus = Bun.spawnSync([settings.observer, String(gui), '--activate'], {
         stderr: 'inherit',
@@ -90,6 +101,9 @@ export async function trial(target: Binary, settings: Options) {
     }
     // Let the initial window, focus animations and font setup finish.
     await Bun.sleep(quick ? 500 : 1250);
+    const initial = group();
+    if (guiPid(initial, target.latty?.host, app.pid) !== gui)
+      throw new Error('GUI changed after launch');
     const processes = initial.map((p) =>
       p.pid === gui
         ? 'gui'
@@ -111,15 +125,22 @@ export async function trial(target: Binary, settings: Options) {
         await waitFor('observing');
         await Bun.sleep(170);
       }
-      const before = sample(app.pid, pid);
+      const before = group();
+      if (
+        before.length !== initial.length ||
+        before.some(
+          (p, i) => p.pid !== initial[i]?.pid || p.detail?.start !== initial[i]?.detail?.start,
+        )
+      )
+        throw new Error('Terminal process group changed between phases');
       const then = performance.now();
       touch(`${name}.go`);
       await waitFor(`${name}.json`, 25000);
       // Include the end of the render pipeline after each bulk write.
       if (['plain', 'logs', 'tui'].includes(name)) await Bun.sleep(260);
       const elapsed = performance.now() - then;
-      const end = sample(app.pid, pid);
-      if (settings.observer && (name === 'warm' || name === 'steady')) {
+      const end = group();
+      if (settings.observer && ['warm', 'steady', 'load120', 'rest'].includes(name)) {
         const foreground = Bun.spawnSync([settings.observer, String(gui), '--check-active'], {
           stderr: 'inherit',
         });

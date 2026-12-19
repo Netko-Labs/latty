@@ -1,0 +1,105 @@
+/** Match each write or key to the first visible marker with its ID. */
+
+import type { Series } from './metrics.ts';
+import { numbers, object, positive } from './validate.ts';
+
+function indexOfTimes(data: unknown, width: number, limit: number): Map<number, number> {
+  if (!Array.isArray(data)) throw new Error('Missing observer samples');
+  const times = new Map<number, number>();
+  let lastID = -1,
+    lastTime = 0;
+  for (const tuple of data) {
+    const [id = -1, time = 0, arrival = time] = numbers(tuple, width, true);
+    if (
+      !Number.isSafeInteger(id) ||
+      id <= lastID ||
+      id >= limit ||
+      time <= lastTime ||
+      time > arrival
+    )
+      throw new Error(
+        `Invalid observer ordering at ID ${id}/${limit}, tick ${time}, arrival ${arrival}. Previous ID ${lastID}, tick ${lastTime}.`,
+      );
+    times.set(id, time);
+    lastID = id;
+    lastTime = time;
+  }
+  return times;
+}
+
+export function visualSeries(trial: unknown): Series {
+  const { count, frames, cases, display } = object(trial);
+  const n = positive(count),
+    length = positive(frames);
+  if (!((n === 6 && length === 24) || (n === 30 && length === 120)))
+    throw new Error('Invalid visual sample counts');
+  const raw = object(display);
+  if (raw.inactiveFrames !== 0)
+    throw new Error('The terminal was not in front for every displayed marker');
+  const ms = positive(raw.ratio) / 1e6;
+  const offset = 2 * n + 2;
+  const fast = (length * 3) / 2;
+  const presented = indexOfTimes(raw.events, 3, offset + length * 2 + fast);
+  const posted = indexOfTimes(raw.keys, 2, offset);
+  if (!presented.has(0) || !presented.has(n + 1) || posted.size !== 2 * n)
+    throw new Error('Missing calibration markers or targeted key posts');
+  const result: Series = {};
+  for (const [name, start, amount, hz] of [
+    ['keys', 1, n, 0],
+    ['busy', n + 2, n, 0],
+    ['rows', offset, length, 60],
+    ['screen', offset + length, length, 60],
+    ['fast', offset + length * 2, fast, 120],
+  ] as const) {
+    const phase = object(object(cases)[name]);
+    const data = object(phase.data);
+    if (hz && data.hz !== hz) throw new Error('Unexpected target rate');
+    if (data.first !== start) throw new Error('Unexpected marker range');
+    const begins = numbers(hz ? data.starts : data.received, amount);
+    const sent = numbers(data.sent, amount);
+    const delays: number[] = [],
+      toPty: number[] = [],
+      echo: number[] = [],
+      intervals: number[] = [];
+    for (const [i, at] of begins.entries()) {
+      const id = start + i;
+      const end = sent[i] ?? -1;
+      if (at > end || at < (sent[i - 1] ?? 0)) throw new Error('Inconsistent PTY clock');
+      const visible = presented.get(id);
+      if (hz && i > 0) intervals.push(ms * (at - (begins[i - 1] ?? 0)));
+      if (!visible && hz) continue;
+      const origin = hz ? at : posted.get(id);
+      if (!origin || !visible || origin > at || at > visible)
+        throw new Error('Missing key acknowledgment or inconsistent presentation time');
+      delays.push(ms * (visible - origin));
+      if (!hz) {
+        toPty.push(ms * (at - origin));
+        echo.push(ms * (visible - at));
+      }
+    }
+    if (!delays.length) throw new Error('No visible updates');
+    result[`${name}Ms`] = delays;
+    if (name === 'keys') {
+      result.firstKeyMs = delays.slice(0, 1);
+      result.laterKeysMs = delays.slice(1);
+    }
+    if (hz) {
+      result[`${name}Seen`] = [(100 * delays.length) / amount];
+      // Count a scheduled packet only when its own marker was observed
+      // within 1/60 s of the write. Late and unseen IDs both miss this target.
+      const within = delays.filter((delay) => delay * 60 <= 1000).length;
+      result[`${name}Within`] = [(100 * within) / amount];
+      if (hz === 120 && 'footprintByProcessMiB' in object(phase.stats)) {
+        result.fastOneFrameWithin = [
+          (100 * delays.filter((delay) => delay * hz <= 1000).length) / amount,
+        ];
+      }
+      result[`${name}IntervalMs`] = intervals;
+      result[`${name}CpuPerSecond`] = [(positive(object(phase.stats).cpuMs, true) * hz) / amount];
+    } else {
+      result[`${name}PtyMs`] = toPty;
+      result[`${name}EchoMs`] = echo;
+    }
+  }
+  return result;
+}

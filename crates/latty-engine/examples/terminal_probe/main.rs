@@ -62,6 +62,9 @@ fn run(dir: &Path) -> io::Result<()> {
     }
     if mode.contains("steady") {
         phases.extend(["warm", "steady"]);
+        if mode.contains("resources") {
+            phases.extend(["load120", "rest"]);
+        }
     }
     if visual {
         phases.extend(["keys", "busy", "rows", "screen", "fast"]);
@@ -88,7 +91,11 @@ fn run(dir: &Path) -> io::Result<()> {
             "plain" | "logs" | "tui" => {
                 workload::flood(&mut tty, phase, if quick { 1 } else { 4 })?
             }
-            "warm" | "steady" => visual::sustain(&mut tty, phase == "warm")?,
+            "warm" | "steady" | "load120" => visual::sustain(&mut tty, phase)?,
+            "rest" => {
+                sleep(Duration::from_secs(5));
+                json!({})
+            }
             "keys" => {
                 tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
                 visual::keys(&mut tty, count, false)?

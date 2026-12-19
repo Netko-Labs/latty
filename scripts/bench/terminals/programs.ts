@@ -1,10 +1,10 @@
 /** Launch one isolated process. No saved workspaces, personal shell or installed plugins. */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 export const ROOT = resolve(import.meta.dir, '../../..');
 export const PROBE = join(ROOT, 'target/release/examples/terminal_probe');
-export const PROGRAMS = ['latty', 'base', 'ghostty', 'alacritty', 'wezterm', 'rio'] as const;
+export const PROGRAMS = ['latty', 'base', 'ghostty', 'alacritty', 'wezterm', 'rio', 'aot'] as const;
 export type Program = (typeof PROGRAMS)[number];
 
 export function program(name: string): Program {
@@ -54,6 +54,29 @@ export function pixelSize(input: string) {
 
 export function binary(name: Program, apps: string) {
   const fallback = (file: string) => resolve(ROOT, file);
+  const size = () =>
+    process.env.LATTY_BENCH_SIZE ? pixelSize(process.env.LATTY_BENCH_SIZE) : undefined;
+  const baseApp = name === 'base' ? process.env.LATTY_BASE_AOT : undefined;
+  if (name === 'aot' || baseApp) {
+    const exe = resolve(baseApp ?? process.env.LATTY_AOT ?? fallback('target/app/latty'));
+    const host = resolve(
+      (baseApp ? process.env.LATTY_BASE_HOST : process.env.LATTY_METAL_HOST) ??
+        join(dirname(exe), 'mirin-metal-host'),
+    );
+    const engine = resolve(
+      (baseApp ? process.env.LATTY_BASE_ENGINE : process.env.LATTY_ENGINE) ??
+        join(dirname(exe), 'latty-engine'),
+    );
+    if (![exe, host, engine].every((path) => existsSync(path)))
+      throw new Error('Run bun run build:app first');
+    return {
+      name,
+      bounds: size(),
+      exe,
+      version: 'Latty (compiled)',
+      latty: { host, engine, entry: null },
+    };
+  }
   if (name === 'latty' || name === 'base') {
     const before = name === 'base';
     const engine = before
@@ -73,7 +96,7 @@ export function binary(name: Program, apps: string) {
     }
     return {
       name,
-      bounds: process.env.LATTY_BENCH_SIZE ? pixelSize(process.env.LATTY_BENCH_SIZE) : undefined,
+      bounds: size(),
       exe: process.execPath,
       version: `Latty (Bun ${Bun.version})`,
       latty: { entry, engine: resolve(engine), host: resolve(host) },
@@ -134,7 +157,8 @@ export function launch(target: Binary, dir: string, cols: number, rows: number) 
       env.LATTY_BENCH_HOST = latty.host;
       env.LATTY_BENCH_SIZE = `${target.bounds.width}x${target.bounds.height}`;
     }
-    args.push(latty.entry, '-e');
+    if (latty.entry) args.push(latty.entry);
+    args.push('-e');
   } else if (name === 'ghostty') {
     args.push(
       '--config-default-files=false',

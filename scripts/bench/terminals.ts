@@ -6,7 +6,7 @@ import { arch, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { digest, driver } from './terminals/builds.ts';
-import { headline, measurements, resumeTrials, summarize } from './terminals/metrics.ts';
+import { checkedMeasurements, headline, resumeTrials, summarize } from './terminals/metrics.ts';
 import { binary, order, PROBE, program, ROOT } from './terminals/programs.ts';
 import { trial } from './terminals/trial.ts';
 
@@ -19,6 +19,7 @@ const { values } = parseArgs({
     rounds: { type: 'string', default: '1' },
     quick: { type: 'boolean' },
     steady: { type: 'boolean' },
+    resources: { type: 'boolean' },
     resume: { type: 'boolean' },
     visual: { type: 'boolean' },
     'visual-only': { type: 'boolean' },
@@ -56,12 +57,23 @@ if (values.steady && (values.quick || !(values.visual || values['visual-only']))
   throw new Error('--steady needs --visual or --visual-only with full samples');
 const mode = [
   values.steady ? 'steady' : '',
+  values.resources ? 'resources' : '',
   values.quick ? 'quick' : '',
   values['visual-only'] ? '' : 'parser',
   values.visual || values['visual-only'] ? 'visual' : '',
 ]
   .filter(Boolean)
   .join(' ');
+let meter: string | undefined;
+const counterSource = join(import.meta.dir, 'terminals/usage.c');
+if (values.resources) {
+  meter = join(ROOT, 'target/release/latty-process-usage');
+  const built = Bun.spawnSync(
+    ['/usr/bin/xcrun', 'clang', '-O2', '-Wall', '-Wextra', '-Werror', counterSource, '-o', meter],
+    { stderr: 'inherit' },
+  );
+  if (!built.success) throw new Error('Cannot build the macOS resource sampler');
+}
 let observer: string | undefined;
 if (mode.includes('visual')) {
   observer = join(ROOT, 'target/release/latty-window-observer');
@@ -92,8 +104,9 @@ for (const { name, exe, latty, version, bounds } of binaries.values()) {
       ? {
           engine: await digest(latty.engine),
           host: await digest(latty.host),
-          entry: await digest(latty.entry),
-          driver: await driver(latty.entry),
+          ...(latty.entry
+            ? { entry: await digest(latty.entry), driver: await driver(latty.entry) }
+            : { compiled: true }),
         }
       : {}),
   };
@@ -109,6 +122,7 @@ const report = {
   memoryBytes: Number(systemInfo(['/usr/sbin/sysctl', '-n', 'hw.memsize'])),
   builds,
   probe: await digest(PROBE),
+  ...(meter ? { counterSource: await digest(counterSource) } : {}),
   ...(observer
     ? { observerSource: await digest(join(import.meta.dir, 'terminals/observe.swift')) }
     : {}),
@@ -141,10 +155,10 @@ for (let i = 0; i < rounds; i++) {
     const target = binaries.get(name);
     if (!target) throw new Error(`No executable for ${name}`);
     console.log('Round', i + 1, 'of', rounds, name, target.version);
-    const trialData = await trial(target, { mode, observer, cols, rows });
+    const trialData = await trial(target, { mode, observer, meter, cols, rows });
     const row = { round: i + 1, ...trialData };
     try {
-      measurements(row);
+      checkedMeasurements(row, report);
     } catch (error) {
       // Keep the failed measurement separate. Never replace a completed
       // trial or silently discard an out-of-order window update.
@@ -178,6 +192,11 @@ console.table(
             'fastSeen',
             'screenWithin',
             'fastWithin',
+            'steadyCpuPerSecond',
+            'load120CpuPerSecond',
+            'load120MiB',
+            'load120FootprintMiB',
+            'restMiB',
           ].includes(key),
         )
         .map(([k, v]) => [k, Number(headline(k, v, values.quick ? 24 : 120).value.toFixed(2))]),

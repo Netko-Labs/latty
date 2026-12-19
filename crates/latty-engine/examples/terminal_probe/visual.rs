@@ -90,28 +90,29 @@ pub(super) fn keys(tty: &mut Session, count: u16, busy: bool) -> io::Result<Valu
     Ok(json!({"first":first,"received":received,"sent":sent,"background":step}))
 }
 
-/// Two consecutive ten-second CPU samples in the same foreground window.
-/// The observer attaches only afterwards. This phase measures work, not coverage.
-pub(super) fn sustain(tty: &mut Session, first: bool) -> io::Result<Value> {
-    if first {
+/// Ten-second CPU samples in the same foreground window before observation.
+/// The optional 120 Hz phase has its own alternate screen.
+pub(super) fn sustain(tty: &mut Session, phase: &str) -> io::Result<Value> {
+    let hz = if phase == "load120" { 120 } else { 60 };
+    if phase != "steady" {
         tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
     }
-    let packets: Vec<_> = (0..600)
+    let packets: Vec<_> = (0..10 * hz as usize)
         .map(|i| packet(tty, "screen", i, (i % 512) as u16))
         .collect();
     let start = Instant::now();
     for (index, packet) in packets.iter().enumerate() {
-        sleep(next(start, index, 60).saturating_duration_since(Instant::now()));
+        sleep(next(start, index, hz).saturating_duration_since(Instant::now()));
         tty.send(packet.as_bytes())?;
     }
     tty.fence()?;
-    sleep(next(start, packets.len(), 60).saturating_duration_since(Instant::now()));
+    sleep(next(start, packets.len(), hz).saturating_duration_since(Instant::now()));
     let ns = start.elapsed().as_nanos() as u64;
-    if !first {
+    if phase != "warm" {
         tty.send(b"\x1b[?1049l")?;
     }
     let bytes: usize = packets.iter().map(String::len).sum();
-    Ok(json!({"count":packets.len(),"hz":60,"ns":ns,"bytes":bytes}))
+    Ok(json!({"count":packets.len(),"hz":hz,"ns":ns,"bytes":bytes}))
 }
 
 fn packet(tty: &Session, phase: &str, index: usize, id: u16) -> String {
