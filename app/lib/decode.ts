@@ -52,6 +52,20 @@ function parseSpans(values: unknown[], columns: number): Span[] {
   return spans;
 }
 
+/** A reference can only name an earlier complete row in this frame.
+ * Keep unchanged spans and replace only the strings that differ. */
+function copyTexts(source: Span[] | undefined, texts: unknown): Span[] | null {
+  if (!source || !Array.isArray(texts) || texts.length !== source.length) return null;
+  const spans = new Array<Span>(source.length);
+  for (let i = 0; i < source.length; i++) {
+    const s = texts[i];
+    const span = source[i];
+    if (!span || typeof s !== 'string') return null;
+    spans[i] = span.s === s ? span : { ...span, s };
+  }
+  return spans;
+}
+
 function parseMarks(value: unknown): Mark[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((mark) =>
@@ -75,10 +89,18 @@ function parseFrame(value: Record<string, unknown>): Frame | null {
       ? (cursor.style as Cursor['style'])
       : 'block';
   const parsedLines: Frame['lines'] = [];
-  for (const line of lines) {
-    if (!isRecord(line) || !cellIndex(line.y) || line.y >= rows || !Array.isArray(line.spans))
-      continue;
-    parsedLines.push({ y: line.y, spans: parseSpans(line.spans, cols) });
+  const templates: Span[][] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line: unknown = lines[i];
+    if (!isRecord(line) || !cellIndex(line.y) || line.y >= rows) continue;
+    if (Array.isArray(line.spans)) {
+      const spans = parseSpans(line.spans, cols);
+      if (spans.length === line.spans.length) templates[i] = spans;
+      parsedLines.push({ y: line.y, spans });
+    } else if (cellIndex(line.like) && line.like < i) {
+      const spans = copyTexts(templates[line.like], line.texts);
+      if (spans) parsedLines.push({ y: line.y, spans });
+    }
   }
   const [top, shown, total]: unknown[] = Array.isArray(scroll) && scroll.length === 3 ? scroll : [];
   const bar: [number, number, number] =

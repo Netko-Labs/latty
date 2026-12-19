@@ -4,7 +4,7 @@
 //! streams what to draw to the app as JSON lines on stdout. The app draws it
 //! and sends input back on stdin (docs/protocol.md). Rust keeps the terminal; TypeScript draws it.
 //!
-//! Usage: `latty-engine [--cols N] [--rows N] [--cwd DIR] [--integration DIR] [-- COMMAND...]`
+//! Usage: `latty-engine [--cols N] [--rows N] [--cwd DIR] [--integration DIR] [--row-templates] [-- COMMAND...]`
 //! (`--integration`: the shell integration's scripts, integration.rs; after
 //! `--`, a command to run in place of the shell: an app whose desktop entry
 //! says `Terminal=true`).
@@ -42,6 +42,7 @@ struct Options {
     rows: u16,
     cwd: Option<String>,
     integration: Option<String>,
+    row_templates: bool,
     /// What runs in place of the shell (after `--`); empty for the shell.
     command: Vec<String>,
 }
@@ -52,6 +53,7 @@ fn options() -> Options {
         rows: 24,
         cwd: None,
         integration: None,
+        row_templates: false,
         command: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
@@ -61,6 +63,7 @@ fn options() -> Options {
             "--rows" => options.rows = args.next().and_then(|v| v.parse().ok()).unwrap_or(24),
             "--cwd" => options.cwd = args.next(),
             "--integration" => options.integration = args.next(),
+            "--row-templates" => options.row_templates = true,
             "--" => {
                 options.command = args.collect();
                 break;
@@ -125,6 +128,12 @@ fn main() {
     });
 
     let mut out = std::io::stdout().lock();
+    let send_frame = |out: &mut std::io::StdoutLock<'_>, mut frame: protocol::Frame| {
+        if options.row_templates {
+            frame.share_row_styles();
+        }
+        send(out, &Output::Frame(frame));
+    };
     let mut pace = pace::Pace::new(Instant::now());
     let mut visible = true;
     let mut force = true;
@@ -214,7 +223,7 @@ fn main() {
             }
             Ok(Message::Closed) => {
                 if visible && let Some(frame) = vt.frame(force) {
-                    send(&mut out, &Output::Frame(frame));
+                    send_frame(&mut out, frame);
                 }
                 send(
                     &mut out,
@@ -243,7 +252,7 @@ fn main() {
             let frame = if visible { vt.frame(force) } else { None };
             pace.finish(started, frame.is_some());
             if let Some(frame) = frame {
-                send(&mut out, &Output::Frame(frame));
+                send_frame(&mut out, frame);
             }
             force = false;
         }

@@ -120,10 +120,7 @@ impl Vt {
                 if !more {
                     break;
                 }
-                lines.push(Line {
-                    y,
-                    spans: self.row_spans(),
-                });
+                lines.push(Line::new(y, self.row_spans()));
             }
         }
         lines

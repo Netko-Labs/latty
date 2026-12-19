@@ -5,7 +5,7 @@ output on its stdout. `t` names the message. The types are in
 `crates/latty-engine/src/protocol.rs`; change both together.
 
 ```
-latty-engine [--cols N] [--rows N] [--cwd DIR] [--integration DIR] [-- COMMAND...]
+latty-engine [--cols N] [--rows N] [--cwd DIR] [--integration DIR] [--row-templates] [-- COMMAND...]
 ```
 
 `--integration` is the repository's `integration/` folder. After `--`, a command runs in place of
@@ -81,6 +81,19 @@ wide, with `fg`, `bg`, `b`, `i`, `u`, `underline`, `st`, `dim` and `sel` left ou
 A single underline sets `u`. Other rules also supply `underline` as `double`, `curly`, `dotted`
 or `dashed`. Cell width comes from the terminal. Grapheme clustering (mode 2027) starts on,
 including after a terminal reset. An application may change it.
+
+### Row templates
+
+Latty starts the engine with `--row-templates`. Without it the engine always writes complete
+span objects. Older engines ignore the option and the app still accepts their frames.
+
+For rows with the same span count, positions, cell widths, colours and flags, a line can
+use `{"y":7,"like":0,"texts":["a","界"]}`. The zero-based index points into the current
+frame's `lines` array. It must refer to an earlier line with complete spans. The replacement
+list supplies one string for every span, in order. A missing reference, chained reference,
+invalid source span, wrong length or non-string entry invalidates the referring row.
+A fresh frame always carries its own templates. The engine compares up to eight
+complete rows and falls back to complete spans on a miss.
 
 ## Background tabs
 

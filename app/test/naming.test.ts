@@ -83,9 +83,21 @@ test('new tabs open where the front one is, when that folder is on this machine'
 test('latty-engine starts in the folder asked for, else home, with the integration when there is one', () => {
   expect(
     engineArgs('/t', { cols: 80, rows: 24 }, { cwd: '/srv', integration: '/i' }, HOME),
-  ).toEqual(['/t', '--cols', '80', '--rows', '24', '--cwd', '/srv', '--integration', '/i']);
+  ).toEqual([
+    '/t',
+    '--row-templates',
+    '--cols',
+    '80',
+    '--rows',
+    '24',
+    '--cwd',
+    '/srv',
+    '--integration',
+    '/i',
+  ]);
   expect(engineArgs('/t', { cols: 80, rows: 24 }, {}, HOME)).toEqual([
     '/t',
+    '--row-templates',
     '--cols',
     '80',
     '--rows',
@@ -105,7 +117,19 @@ test('a command (an app with Terminal=true) runs after --, in place of the shell
       { integration: '/i', command: ['htop', '--tree'] },
       HOME,
     ),
-  ).toEqual(['/t', '--cols', '80', '--rows', '24', '--cwd', HOME, '--', 'htop', '--tree']);
+  ).toEqual([
+    '/t',
+    '--row-templates',
+    '--cols',
+    '80',
+    '--rows',
+    '24',
+    '--cwd',
+    HOME,
+    '--',
+    'htop',
+    '--tree',
+  ]);
   // The Terminal's own words before `-e`, the command's after (its own `-e` too): a path in the command is never the Metal host.
   expect(splitCommand(['--host', '/h', '-e', '/usr/bin/htop', '-e', '10'])).toEqual({
     own: ['--host', '/h'],
