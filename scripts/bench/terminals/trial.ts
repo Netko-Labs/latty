@@ -7,6 +7,16 @@ import { type Binary, launch, ROOT } from './programs.ts';
 const parser = ['idle', 'queries', 'plain', 'logs', 'tui'];
 const visual = ['keys', 'busy', 'rows', 'screen', 'fast'];
 
+// Eight ten-second bursts with a five-second pause after each. Keep
+// measuring for another 55 seconds with no new terminal output.
+export function recoveryPhases() {
+  return [
+    'idle',
+    ...Array.from({ length: 8 }, () => ['load120', 'rest']).flat(),
+    ...Array<string>(11).fill('rest'),
+  ].map((phase, index) => `${index}-${phase}`);
+}
+
 export type Options = {
   mode: string;
   observer?: string;
@@ -36,13 +46,16 @@ export async function trial(target: Binary, settings: Options) {
   const path = (name: string) => join(dir, name);
   const appLog = Bun.file(path('terminal.log'));
   const touch = (name: string) => writeFileSync(path(name), '');
-  const phases = [
-    ...(settings.mode.includes('parser') ? parser : []),
-    ...(settings.mode.includes('steady')
-      ? ['warm', 'steady', ...(settings.mode.includes('load120') ? ['load120', 'rest'] : [])]
-      : []),
-    ...(settings.mode.includes('visual') ? visual : []),
-  ];
+  const recovery = settings.mode === 'recovery';
+  const phases = recovery
+    ? recoveryPhases()
+    : [
+        ...(settings.mode.includes('parser') ? parser : []),
+        ...(settings.mode.includes('steady')
+          ? ['warm', 'steady', ...(settings.mode.includes('load120') ? ['load120', 'rest'] : [])]
+          : []),
+        ...(settings.mode.includes('visual') ? visual : []),
+      ];
   let observer: Bun.Subprocess | undefined;
   let app: Bun.Subprocess | undefined;
   const waitFor = async (name: string, limit = 18000) => {
@@ -140,7 +153,7 @@ export async function trial(target: Binary, settings: Options) {
       if (['plain', 'logs', 'tui'].includes(name)) await Bun.sleep(260);
       const elapsed = performance.now() - then;
       const end = group();
-      if (settings.observer && ['warm', 'steady', 'load120', 'rest'].includes(name)) {
+      if (settings.observer && (recovery || ['warm', 'steady', 'load120', 'rest'].includes(name))) {
         const foreground = Bun.spawnSync([settings.observer, String(gui), '--check-active'], {
           stderr: 'inherit',
         });

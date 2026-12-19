@@ -1,8 +1,10 @@
-/** Rebuild the inline data from the four published desktop runs. */
+/** Rebuild the interactive measurements and the separate recovery comparison. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseRecovery } from '../recovery.ts';
 import { readReport } from './archive.ts';
 import { ROOT } from './programs.ts';
+import { recoveryChart } from './recovery-chart.ts';
 import { study } from './study.ts';
 import { object } from './validate.ts';
 
@@ -85,7 +87,17 @@ export function evidence(inputs: unknown[]) {
   return reports;
 }
 
-export function updateResources(html: string, inputs: unknown[]) {
+export function updateResources(html: string, inputs: unknown[], includeRecovery: boolean) {
+  let supplement = '';
+  if (includeRecovery) {
+    const { original, compiled } = parseRecovery(
+      readFileSync(join(folder, 'recovery-2026-12-19.ndjson'), 'utf8'),
+    );
+    supplement = recoveryChart(original, compiled);
+  }
+  const panel = /<!--recovery-->[\s\S]*?<!--\/recovery-->/;
+  if (!panel.test(html)) throw new Error('Missing recovery panel');
+  html = html.replace(panel, `<!--recovery-->${supplement}<!--/recovery-->`);
   const start = html.indexOf(tag);
   const end = html.indexOf('</script>', start);
   if (start < 0 || end < 0) throw new Error('Missing evidence block');
@@ -97,10 +109,10 @@ if (import.meta.main) {
   const [, , action, ...paths] = Bun.argv;
   const input = paths.length ? await Promise.all(paths.map(readReport)) : await published();
   const html = readFileSync(page, 'utf8');
-  const result = updateResources(html, input);
+  const result = updateResources(html, input, paths.length === 0);
   if (action === '--check') {
     if (html !== result) throw new Error('Outdated resource report');
-    console.log('Resource charts and marker traces match all four archives');
+    console.log('Resource charts and marker traces match the requested archives');
   } else if (action?.endsWith('.html')) {
     writeFileSync(action, result, { flag: 'wx' });
   } else if (action) throw new Error('Expected --check or a new HTML path');

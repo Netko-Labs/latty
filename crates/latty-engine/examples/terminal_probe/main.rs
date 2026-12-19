@@ -57,6 +57,14 @@ fn run(dir: &Path) -> io::Result<()> {
     let count = if quick { 6 } else { 30 };
     let frames = if quick { 24 } else { 120 };
     let mut phases = Vec::new();
+    if mode == "recovery" {
+        phases.push("idle");
+        for _ in 0..8 {
+            phases.extend(["load120", "rest"]);
+        }
+        // Keep the same PTY and hidden cursor for a full minute after the last burst.
+        phases.extend(["rest"; 11]);
+    }
     if mode.contains("parser") {
         phases.extend(["idle", "queries", "plain", "logs", "tui"]);
     }
@@ -69,16 +77,27 @@ fn run(dir: &Path) -> io::Result<()> {
     if visual {
         phases.extend(["keys", "busy", "rows", "screen", "fast"]);
     }
+    let labels: Vec<_> = phases
+        .iter()
+        .enumerate()
+        .map(|(i, phase)| {
+            if mode == "recovery" {
+                format!("{i}-{phase}")
+            } else {
+                (*phase).to_owned()
+            }
+        })
+        .collect();
     write(
         dir,
         "ready",
         json!({
             "pid":std::process::id(),"cols":tty.cols,"rows":tty.rows,"wall":wall.as_millis(),
-            "count":count,"frames":frames,"phases":phases
+            "count":count,"frames":frames,"phases":labels
         }),
     )?;
-    for phase in phases {
-        wait(dir, phase)?;
+    for (phase, label) in phases.into_iter().zip(labels) {
+        wait(dir, &label)?;
         if tty.size()? != (tty.cols, tty.rows) {
             return Err(io::Error::other("The window was resized during the run"));
         }
@@ -104,7 +123,7 @@ fn run(dir: &Path) -> io::Result<()> {
             "rows" | "screen" | "fast" => visual::paced(&mut tty, count, frames, phase)?,
             _ => unreachable!("fixed phases"),
         };
-        write(dir, phase, result)?;
+        write(dir, &label, result)?;
     }
     if tty.size()? != (tty.cols, tty.rows) {
         return Err(io::Error::other("The window was resized during the run"));

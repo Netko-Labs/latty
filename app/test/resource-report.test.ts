@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { parseRecovery, recoveryRows } from '../../scripts/bench/recovery.ts';
 import { readReport } from '../../scripts/bench/terminals/archive.ts';
 import { median, summarize } from '../../scripts/bench/terminals/metrics.ts';
 import { ROOT } from '../../scripts/bench/terminals/programs.ts';
@@ -7,13 +8,18 @@ import { evidence, published, updateResources } from '../../scripts/bench/termin
 import { object, positive } from '../../scripts/bench/terminals/validate.ts';
 
 const dir = join(ROOT, 'docs/benchmarks');
+const recovery = async () =>
+  parseRecovery(await Bun.file(join(dir, 'recovery-2026-12-19.ndjson')).text());
 const record = async (name: string, extension = 'json') =>
   object(await readReport(join(dir, `${name}-2026-12-19.${extension}`)));
 
 test('the interactive evidence is generated from all the completed benchmark launches', async () => {
   const inputs = await published();
   const page = await Bun.file(join(dir, 'resources.html')).text();
-  expect(updateResources(page, inputs)).toBe(page);
+  expect(updateResources(page, inputs, true)).toBe(page);
+  const local = updateResources(page, inputs, false);
+  expect(local).not.toContain('id="recovery"');
+  expect(updateResources(local, inputs, true)).toBe(page);
   const studies = evidence(inputs);
   expect(studies.map((r) => [r.cols, r.rows, r.rounds])).toEqual([
     [172, 43, 4],
@@ -145,4 +151,65 @@ test('the same binaries drive the PTY, hidden-tab and 240-scene comparisons', as
   expect(object(pressure.builds).probe).toBe(report.probe);
   expect(pressure.trials).toHaveLength(12);
   expect(object(pressure.paste).bytes).toBe(2 * 1024 * 1024);
+});
+
+test('the recovery runs use the same probe, process counters and screen load for a full minute of rest', async () => {
+  const { original, compiled } = await recovery();
+  const main = await record('cost-wide', 'ndjson');
+  for (const key of [
+    'system',
+    'kernel',
+    'cpu',
+    'arch',
+    'memoryBytes',
+    'probe',
+    'counterSource',
+    'observerSource',
+    'cols',
+    'rows',
+  ])
+    expect(compiled[key]).toEqual(original[key]);
+  expect(original.program).toBe('prior');
+  expect(compiled.program).toBe('aot');
+  for (const key of ['prior', 'aot']) {
+    const build = object(key === 'prior' ? original.build : compiled.build);
+    const desktop = object(object(main.builds)[key]);
+    expect(build.engine).toEqual(desktop.engine);
+    if (key === 'prior') {
+      for (const field of ['host', 'driver', 'executable'])
+        expect(build[field]).toEqual(desktop[field]);
+    } else {
+      expect(build.compiled).toBe(true);
+    }
+  }
+  for (const run of [original, compiled]) {
+    const rows = recoveryRows(run);
+    expect(rows).toHaveLength(28);
+    expect(rows.filter((r) => r.burst && !r.quietSeconds)).toHaveLength(8);
+    expect(rows.filter((r) => r.burst === 8).map((r) => r.quietSeconds)).toEqual(
+      Array.from({ length: 13 }, (_, i) => i * 5),
+    );
+    const steps = object(run.cases);
+    for (const key of Object.keys(steps).filter((k) => k.endsWith('-load120'))) {
+      expect(object(object(steps[key]).data).bytes).toBe(20178000);
+    }
+  }
+});
+
+test('a partial recovery run, missed rate or missing process cannot look like memory savings', async () => {
+  const { compiled: run } = await recovery();
+  const cases = object(run.cases);
+  expect(() => recoveryRows({ ...run, processes: ['gui', 'driver'] })).toThrow('engine');
+  const data = object(object(cases['3-load120']).data);
+  data.ns = 11e9;
+  expect(() => recoveryRows(run)).toThrow('burst');
+  data.ns = 10e9;
+  const rest = object(object(cases['27-rest']).stats);
+  rest.elapsedMs = 4500;
+  expect(() => recoveryRows(run)).toThrow('length');
+  rest.elapsedMs = 5000;
+  rest.rssMiB = 0.2;
+  expect(() => recoveryRows(run)).toThrow('counters');
+  delete cases['27-rest'];
+  expect(() => recoveryRows(run)).toThrow('Incomplete');
 });
