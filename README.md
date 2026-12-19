@@ -6,8 +6,9 @@ It started as [Dashi](https://github.com/Netko-Labs/dashiOS)'s Terminal and will
 Home: [latty.netko.dev](https://latty.netko.dev) (not up yet).
 
 Latty runs a shell in each tab. It can search scrollback, copy the last command’s output
-and take you to an agent waiting in another tab. The macOS build has been tested with a
-native window and a real PTY. Linux still needs a desktop pass. See [the roadmap](tasks/todo.md).
+and take you to an agent waiting in another tab. We tested a native macOS window with a real PTY
+and ran the Linux ARM64 app under X11 and nested Wayland with software rendering.
+Hardware-accelerated Linux still needs a desktop pass. See [the roadmap](tasks/todo.md).
 
 ## How it fits together
 
@@ -25,6 +26,10 @@ line updates are independent. Hidden tabs keep the shell and activity live while
 suspending screen frames. A host that advertises `textGrid` gets one grid per row. Older
 hosts get individual styled views. See the [replay instructions](docs/performance.md) and
 [interactive study](../mirin/docs/metal/latty.html) in the sibling Mirin checkout.
+
+The [terminal comparison](docs/terminals.html) measures typing, sustained output, redraws,
+CPU time and memory across Latty, Ghostty, Alacritty, Rio and WezTerm. See the
+[method and raw measurements](docs/terminals.md) to reproduce the run.
 
 ## Build
 

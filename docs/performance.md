@@ -1,5 +1,9 @@
 # Replaying Latty
 
+For end-to-end typing, redraws, throughput and memory across several terminals, see the
+[desktop comparison](terminals.html) and [its protocol](terminals.md). The replay isolates
+individual stages of that path.
+
 The [interactive study](../../mirin/docs/metal/latty.html) in the sibling Mirin checkout has
 the terminal mockups and the measurements below. These workloads exercise parts of a single
 terminal window. CPU time to build a frame excludes the compositor and display.
@@ -54,7 +58,47 @@ module registered in `frame.rs` and the `paint.ts` script. Capture the historica
 with that driver, then replay it on the earlier host. Use `LATTY_ENGINE` to select the engine
 for each capture. Reinstall the local package copies after switching Mirin versions.
 
-## Local measurements
+## Two release replays
+
+On 18 December 2026 we replayed the same grid recording on Mirin `fa56726f`
+and `cefe1086`. The first check used Latty at `27cf35e`, Bun 1.4.0, React 19.3.1 and
+Rust 1.99.0 on the M3 Pro Mac below. The four alternating rounds and 60
+samples per case used the procedure above. The table gives the median of
+run medians and the median of run p95s in ms. See the [replay results](benchmarks/replay-2026-12-18.json)
+for patch and driver times. Each cell gives p50 / p95.
+
+| 172 × 43 grid | Previous host (ms) | Updated host (ms) | Retained rows |
+| --- | ---: | ---: | ---: |
+| Cursor only | 0.340 / 0.415 | 0.345 / 0.410 | 43 |
+| Last row | 0.545 / 0.790 | 0.515 / 0.760 | 42 |
+| Two alternating screens | 1.870 / 2.080 | 1.930 / 2.390 | 0 |
+| New values on every update | 2.850 / 3.360 | 1.225 / 2.050 | 0 |
+
+We [repeated the replay](benchmarks/replay-120-2026-12-18.json) with
+Latty at `81fee2f` after changing the engine’s frame interval. The hosts,
+input digest and patch sizes were identical. The engine is outside the
+timed portion. The differences between the two replays show how much
+host timing can vary even on one machine.
+
+| 172 × 43 grid | Previous host (ms) | Updated host (ms) | Retained rows |
+| --- | ---: | ---: | ---: |
+| Cursor only | 0.345 / 0.410 | 0.340 / 0.400 | 43 |
+| Last row | 0.645 / 1.215 | 0.585 / 1.135 | 42 |
+| Two alternating screens | 2.135 / 2.295 | 2.135 / 2.300 | 0 |
+| New values on every update | 3.115 / 3.530 | 2.135 / 2.480 | 0 |
+
+For continuously changing text the median fell by 57% in the first
+replay and 31% in the second. On macOS the host can reuse verified
+Menlo glyph positions while replacing letters and digits. Sumi also reuses
+a rounded clip within one retained drawing. The earlier host already reused
+shaped lines on alternating screens. That case was a little slower in
+the first replay and tied at the median in the second. Both hosts received
+43 operations and 81,271 bytes on every full update. Both verification
+passes matched all 240 glyph-inclusive scenes.
+We also verified 240 matching scenes in Linux ARM64 with Xvfb and Mesa
+software rendering. The CPU numbers in this table come from macOS only.
+
+## First grid rollout
 
 Apple M3 Pro, macOS 27.0.1, Bun 1.4.0, React 19.2.8, Rust 1.99.0, 18 December 2026. A value
 pair gives p50 / p95. Each stage was measured separately. Do not add percentiles across
