@@ -2,6 +2,11 @@
 
 [Explore the 10-second runs and terminal rankings](host-120.html)
 
+The map opens on the [grouped build](row-groups.md) with a newer Rust host.
+Choose **Earlier build** to inspect the trials below. Each comparison uses
+its own baseline launches. In the grouped study, **One row per grid**
+isolates React changes and **Earlier Rust host** isolates the renderer.
+
 The [direct host test](#the-host-on-its-own) replays a recording. The
 [live comparison](#live-latty) starts at a PTY write and includes the
 engine and the React app. The answers differ because the engine can
@@ -157,7 +162,7 @@ additional saving came from drawing.
 | Compact | `7a506b11` | `e202aba5fc0c` |
 
 Latty `c1d03c8` added the [long test](../../scripts/bench/terminals.ts).
-The compiled driver (`d84526ee5b3e`) is the same in every
+The compiled driver from `5d4534d` (`d84526ee5b3e`) is the same in every
 live Latty run. The host comparison kept the original engine
 (`33b5f3a8a611`). The pacing pilot used a test build (`7210cb3174b9`).
 The final comparison uses the release engine from `f1bed8d`
@@ -275,16 +280,18 @@ the compact build, use two rounds and omit `--steady`. For the five
 terminals, point `$APPS` at the directory containing their app bundles.
 
 The [ranking command](../../scripts/bench/terminals/rank.ts) defaults to
-observed updates per scheduled second. Pass `within`, `p50`, `p95`, `gap`, `key`,
-`busy`, `cpu` or `rss` after the archive to rank by one of those columns.
-The `gap` column gives p95 time between successive observed IDs within
-a launch. A missed ID lengthens the gap. Equal values share a rank
-before rounding. Read the full set of counters
+observed updates per scheduled second. Pass `within`, `p50`, `p95`, `gap`,
+`gap99`, `complete`, `key`, `busy`, `cpu` or `rss` after the archive to
+rank by one column. The gap columns give p95 and p99 time between
+successive observed IDs in one launch. A missed ID lengthens the gap.
+For `--long-visual`, `complete` counts blocks with all 120 writes seen.
+Equal values share a rank before rounding. Read all counters
 with `bun scripts/bench/terminals/metrics.ts "$out/app-wide.ndjson"`.
 
 The HTML file works offline. Select a second to inspect both terminals
 at that point. Run `bun scripts/bench/terminals/host-study.ts --check`
-without paths to verify the published comparison against its archives.
+without paths to verify all twelve archives. The command above accepts four
+paths per study, earlier first, then row comparisons and host swaps in grid order.
 
 Use `--resume` with the same arguments if the desktop loses focus during
 a live comparison. The runner validates the completed prefix, order,
