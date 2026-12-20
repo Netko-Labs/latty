@@ -8,6 +8,15 @@ The [interactive study](../../mirin/docs/metal/latty.html) in the sibling Mirin 
 the terminal mockups and the measurements below. These workloads exercise parts of a single
 terminal window. CPU time to build a frame excludes the compositor and display.
 
+## Row groups
+
+On a native grid, Sumi retains up to eight rows in one view. The store compares row
+identities after unchanged content has been filtered out. Two consecutive changes to
+at least three quarters of the same group let those rows share a grid. A sparse edit
+splits just that group, sending at most eight rows for a one-line change. Further
+single-row edits send one row each. Moving the cursor sends no grid data. At 172 × 43,
+continuous redraws use six grid sets. The earlier results below used 43.
+
 ## Repeat the comparison
 
 Use a local desktop session. Build the previous and current Mirin hosts in release mode.

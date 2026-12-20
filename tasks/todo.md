@@ -23,10 +23,10 @@
 
 ## 3. Drawing
 
-- [x] A native cell grid in mirin: `<TextGrid>` (Netko-Labs/mirin#112). Draw one `<View>` holding one
-      `<TextGrid>` per row, so a changed row repaints alone. See the
-      [172 × 43 measurements](../docs/benchmarks/README.md#large-window-results) for the full app.
-- [x] Use one grid per terminal row when supported, with the styled view fallback
+- [x] Use Mirin's native `<TextGrid>` (Netko-Labs/mirin#112) with a styled view fallback.
+      See the [172 × 43 measurements](../docs/benchmarks/README.md#large-window-results).
+- [x] Keep independent rows for typing and [group dense updates](../docs/performance.md#row-groups)
+      in bands of up to eight rows.
 - [x] Skip frame extraction for hidden tabs and refresh the grid on return
 - [x] Capture a real PTY and compare driver, host and engine costs in [the replay](../docs/performance.md)
 - [x] Measure the real app against [four other terminals](../docs/terminals.md), including

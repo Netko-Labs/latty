@@ -5,7 +5,7 @@
  * CJK character, an icon from a fallback face) is clipped or centered in
  * them and never moves the rest of the row, so the cursor, the selection and
  * the pointer land on the same cells as the text .
- * A row redraws only when its spans, the look or the cell change (`memo`).
+ * On a native grid a group can draw several rows that are changing together.
  */
 
 import { ON_COLOUR, OPACITY, toneOf, WEIGHT } from '@dashi/ui';
@@ -114,32 +114,38 @@ export function gridSpan(span: Span, look: Look): TextGridSpan {
   return value;
 }
 
+function gridRow(spans: Span[], look: Look) {
+  const line = new Array<TextGridSpan>(spans.length);
+  let index = 0;
+  for (const span of spans) line[index++] = gridSpan(span, look);
+  return line;
+}
+
 export const Line = memo(function Line({
   spans,
+  group,
   columns,
   native,
   look,
   cell,
 }: {
   spans: Span[];
+  group?: Span[][];
   native: boolean;
   columns: number;
   look: Look;
   cell: Cell;
 }) {
   if (native) {
-    // One stable view per row gives Sumi a retention boundary.
     return (
-      <View style={{ height: cell.height, flexShrink: 0 }}>
-        <TextGrid
-          columns={columns}
-          cellWidth={cell.width}
-          cellHeight={cell.height}
-          fontSize={cell.fontSize}
-          color={look.ink}
-          lines={[spans.map((span) => gridSpan(span, look))]}
-        />
-      </View>
+      <TextGrid
+        columns={columns}
+        cellWidth={cell.width}
+        cellHeight={cell.height}
+        fontSize={cell.fontSize}
+        color={look.ink}
+        lines={group ? group.map((row) => gridRow(row, look)) : [gridRow(spans, look)]}
+      />
     );
   }
   return (
