@@ -29,37 +29,65 @@ export function recording(text: string) {
   const each = updates.length / 4;
   if (!mount || object(JSON.parse(mount)).type !== 'view' || !Number.isInteger(each) || each <= 12)
     throw new Error('Expected a complete grid recording from driver.tsx');
-  // Only the varying screen workload. Drop its twelve warmups.
-  const full = updates.slice(3 * each + 12).map((line) => {
-    const patch: unknown = object(JSON.parse(line)).patch;
-    if (!Array.isArray(patch) || patch.length !== 43) throw new Error('Expected a 43-row patch');
-    const rows = patch.map((op) => {
-      const { node, op: action } = object(op);
+  // Time only the varying screen workload after its twelve warmups.
+  const start = 3 * each + 12;
+  let layout: string | undefined;
+  let grouped = false;
+  const full = updates.slice(start).map((line) => {
+    const patch = object(JSON.parse(line)).patch;
+    if (!Array.isArray(patch)) throw new Error('Expected a grid patch');
+    const ids = new Set<string>();
+    const rows: unknown[][] = [];
+    const shape = patch.map((op) => {
+      const { id, node, op: action } = object(op);
       const { type, props } = object(node);
-      const row = object(props);
+      const { columns, lines } = object(props);
       if (
         action !== 'set' ||
+        typeof id !== 'string' ||
+        ids.has(id) ||
         type !== 'textgrid' ||
-        row.columns !== 172 ||
-        !Array.isArray(row.lines) ||
-        row.lines.length !== 1
+        columns !== 172 ||
+        !Array.isArray(lines) ||
+        !lines.length ||
+        !lines.every(Array.isArray)
       )
-        throw new Error('Expected one 172-column grid per set');
-      return row;
+        throw new Error('Expected a distinct 172-column grid per set');
+      ids.add(id);
+      rows.push(...lines);
+      return [id, lines.length];
     });
+    const middle = rows[21];
+    if (!middle || rows.length !== 43) throw new Error('Expected a 43-row patch');
+    const current = JSON.stringify(shape);
+    if (layout !== undefined && layout !== current) throw new Error('Grid layout changed');
+    layout = current;
+    grouped = patch.length < 43;
     return (id: number) => {
-      const middle = rows[21];
-      if (!middle) throw new Error('Missing middle row');
-      middle.lines = [marker(id)];
+      middle.splice(0, middle.length, ...marker(id));
       return JSON.stringify({ patch });
     };
   });
+  // When several rows share a grid the original mount still has all the
+  // single rows. Apply the recorded layout edits before starting the clock.
+  // Standalone grid sets will be overwritten by the first full screen.
+  const setup = grouped
+    ? updates.slice(0, start).flatMap((line) => {
+        const { patch } = object(JSON.parse(line));
+        if (!Array.isArray(patch)) throw new Error('Missing setup patch');
+        const gridsOnly = patch.every((op) => {
+          const { op: action, node } = object(op);
+          return action === 'set' && object(node).type === 'textgrid';
+        });
+        return gridsOnly ? [] : [JSON.stringify({ patch })];
+      })
+    : [];
   const frames = Array.from({ length: writes }, (_, id) => {
     const render = full[id % full.length];
     if (!render) throw new Error('Empty replay');
     return render(id);
   });
-  return { mount, frames };
+  return { mount, setup, frames };
 }
 
 export function delivered(display: unknown, starts: number[]) {

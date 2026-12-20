@@ -23,8 +23,9 @@ The app never sees libghostty, only [the protocol](docs/protocol.md), so the eng
 
 Each session owns a small [Mirin store](../mirin/docs/metal/store.html). Cursor, geometry and
 line updates are independent. Hidden tabs keep the shell and activity live while
-suspending screen frames. A host that advertises `textGrid` gets one grid per row. Older
-hosts get individual styled views. See the [replay instructions](docs/performance.md) and
+suspending screen frames. On hosts with `textGrid`, rows that repeatedly change together
+share a grid of up to eight lines. Independent edits keep their own grids. Older hosts
+get individual styled views. See the [replay instructions](docs/performance.md) and
 [interactive study](../mirin/docs/metal/latty.html) in the sibling Mirin checkout.
 
 The [terminal comparison](docs/terminals.html) measures typing, sustained output, redraws,

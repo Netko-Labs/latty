@@ -17,7 +17,8 @@ function sample() {
 
 test('host playback keeps the surrounding updates and encodes every rapid marker without wrapping', () => {
   const wire = sample();
-  const { frames } = recording(wire);
+  const { setup, frames } = recording(wire);
+  expect(setup).toEqual([]);
   expect(frames).toHaveLength(1200);
   for (const id of [0, 1, 511, 512, 1199]) {
     const parsed = JSON.parse(frames[id] ?? '');
@@ -34,6 +35,44 @@ test('host playback keeps the surrounding updates and encodes every rapid marker
   }
   expect(() => recording(wire.replace('"columns":172', '"columns":80'))).toThrow();
   expect(() => recording(wire.slice(0, 100))).toThrow();
+});
+
+function groupedRecording(heights: number[]) {
+  const batch = (counts: number[]) =>
+    JSON.stringify({
+      patch: counts.map((height, i) => ({
+        op: 'set',
+        id: String(i),
+        node: {
+          type: 'textgrid',
+          props: {
+            columns: 172,
+            lines: Array.from({ length: height }, (_, row) => [{ text: `${i}/${row}` }]),
+          },
+        },
+      })),
+    });
+  const lines = Array<string>(14 * 4).fill('{"patch":[]}');
+  lines[0] = batch([1]);
+  lines[1] = '{"patch":[{"op":"remove","id":"9"}]}';
+  lines[lines.length - 2] = batch([8, 8, 8, 8, 8, 3]);
+  lines[lines.length - 1] = batch(heights);
+  return [JSON.stringify({ type: 'view' }), ...lines].join('\n');
+}
+
+test('playback restores joined grids and marks only the middle row inside the third grid', () => {
+  const input = groupedRecording([8, 8, 8, 8, 8, 3]);
+  const { setup, frames } = recording(input);
+  expect(setup).toEqual(['{"patch":[{"op":"remove","id":"9"}]}']);
+  const rows = JSON.parse(frames[1199] ?? '').patch[2].node.props.lines;
+  expect(rows[4]).toEqual([{ text: '2/4' }]);
+  expect(rows[5]).toHaveLength(15);
+  expect(rows[5][0].background).toBe('#f62020');
+  expect(rows[6]).toEqual([{ text: '2/6' }]);
+  expect(() => recording(groupedRecording([8, 8, 8, 8, 8, 2]))).toThrow('43-row');
+  expect(() => recording(groupedRecording([8, 8, 7, 9, 8, 3]))).toThrow('layout changed');
+  expect(() => recording(input.replaceAll('"id":"2"', '"id":"3"'))).toThrow('distinct');
+  expect(() => recording(input.replace('{"patch":[]}', '{}'))).toThrow('setup patch');
 });
 
 test('presentation matching preserves gaps, rejects wrong clocks and requires a foreground window', () => {

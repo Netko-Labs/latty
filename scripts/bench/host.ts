@@ -32,7 +32,7 @@ const sources = {
   observer: await digest(observerSource),
   counter: await digest(counterSource),
 };
-const { mount, frames } = recording(await Bun.file(file).text());
+const { mount, setup, frames } = recording(await Bun.file(file).text());
 // Use the observer's clock. Wait on absolute deadlines without polling the
 // CPU or carrying an oversleep to later writes. No native pointers cross FFI.
 const { mach_absolute_time: now, mach_wait_until: wait } = dlopen('/usr/lib/libSystem.B.dylib', {
@@ -94,6 +94,10 @@ try {
   await protocol.promise;
   clearTimeout(watchdog);
   host.send(mount);
+  for (const patch of setup) {
+    host.send(patch);
+    await Bun.sleep(0);
+  }
   await Bun.sleep(500);
   const pid = guiPid(group(), binary, process.pid);
   const sample = () => {

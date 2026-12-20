@@ -175,7 +175,10 @@ and its real PTY with libghostty-vt. The row pattern mixes box-drawing
 characters, ASCII counters, colours and double-width Han characters.
 
 **Direct playback** sends previously recorded patches to a standalone
-Mirin host in a 1410 × 808 window. Each includes 43 one-row grid updates.
+Mirin host in a 1410 × 808 window. The recordings below predate
+[row grouping](../performance.md#row-groups) and use 43 one-row grid updates.
+For newer recordings, the runner restores layout changes before starting
+the clock and replaces row 21 inside its grid.
 The middle row carries an ID. Absolute Mach deadlines space the writes
 at 120 Hz. The runner measures CPU with an additional pass in the same
 process after capture stops. This isolates the host and excludes React,
