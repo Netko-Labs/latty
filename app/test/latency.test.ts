@@ -1,0 +1,60 @@
+import { expect, test } from 'bun:test';
+import { latencyReport } from '../../scripts/bench/terminals/latency.ts';
+import { visual } from './support/visual.ts';
+
+function sample() {
+  const grid = { cols: 93, rows: 23 };
+  const trial = { ...visual(), ...grid, program: 'latty', version: 'v1', round: 1 };
+  const report = {
+    ...grid,
+    protocol: 1,
+    mode: 'quick visual',
+    names: ['latty'],
+    rounds: 1,
+    finish: 'done',
+    trials: [trial],
+  };
+  return { trial, report };
+}
+
+test('the two halves of a key and its complete round trip use the same event', () => {
+  const { report } = sample();
+  const run = latencyReport(report).launches[0];
+  expect(run?.idleKey.postToProgram.medianMs).toBe(10);
+  expect(run?.busyKey.programToWindow.medianMs).toBe(20);
+  expect(run?.busyKey.postToWindow.medianMs).toBe(30);
+});
+
+test('a write without a matching marker still contributes to the producer timings', () => {
+  const { trial, report } = sample();
+  const fast = trial.cases.fast.data;
+  fast.sent[1] = (fast.starts[1] ?? 0) + 12;
+  trial.display.events = trial.display.events.filter(([id]) => id !== fast.first + 1);
+  const result = latencyReport(report).launches[0]?.fast;
+  expect(result?.scheduled).toBe(36);
+  expect(result?.observed).toBe(35);
+  expect(result?.writesOverPeriod).toBe(1);
+  expect(result?.writeDuration.maxMs).toBe(12);
+  expect(result?.writeToWindow.medianMs).toBe(20);
+});
+
+test('the lower bound accounts for a late first write', () => {
+  const { trial, report } = sample();
+  // 12 ticks per millisecond, so a 120 Hz period is 100 ticks.
+  trial.display.ratio = 1e6 / 12;
+  const fast = trial.cases.fast.data;
+  fast.starts[0] = (fast.starts[0] ?? 0) + 12;
+  fast.sent[0] = (fast.sent[0] ?? 0) + 12;
+  const result = latencyReport(report).launches[0]?.fast;
+  expect(result?.startLatenessLowerBound.maxMs).toBeCloseTo(1);
+  expect(result?.startLatenessLowerBound.medianMs).toBeCloseTo(0);
+  expect(result?.startsOverPeriod).toBe(0);
+  expect(result?.within60HzPeriod).toBe(36);
+});
+
+test('incomplete and unfocused experiments cannot be used for timing', () => {
+  const { trial, report } = sample();
+  expect(() => latencyReport({ ...report, rounds: 2 })).toThrow('Incomplete');
+  trial.display.inactiveFrames = 1;
+  expect(() => latencyReport(report)).toThrow('front');
+});
