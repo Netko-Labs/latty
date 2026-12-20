@@ -33,6 +33,8 @@
       visible acknowledgments, sustained output and resource use
 - [x] Compare the [compiled driver and 120 Hz process costs](../docs/benchmarks/resources.md)
       using the same PTY inputs on both grids
+- [x] Isolate [Rust host CPU time and 120 Hz delivery](../docs/benchmarks/host-120.md)
+      and rank sustained runs by latency, visible updates, CPU or memory
 
 ## 4. Features libghostty-vt already has the API for
 

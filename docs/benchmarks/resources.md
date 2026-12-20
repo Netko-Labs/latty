@@ -1,5 +1,6 @@
 # Latty at 120 Hz
 
+[Rust host replay and live PTY](host-120.md) ·
 [Explore four Latty builds and four other terminals](resources.html) ·
 [How we measured](#what-each-number-counts) · [Reproduce](README.md#reproduce-the-desktop-runs)
 

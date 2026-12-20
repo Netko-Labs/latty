@@ -1,6 +1,6 @@
 # Comparing terminal windows
 
-[120 Hz and compiled Latty](benchmarks/resources.html) · [Explore the measurements](terminals.html) · [Raw desktop trials](benchmarks/macos-2026-12-18.ndjson) · [Engine stress trials](benchmarks/pressure-2026-12-18.ndjson) · [Longer sessions and larger windows](benchmarks/README.md)
+[Rust host and live PTY](benchmarks/host-120.md) · [120 Hz and compiled Latty](benchmarks/resources.html) · [Explore the measurements](terminals.html) · [Raw desktop trials](benchmarks/macos-2026-12-18.ndjson) · [Engine stress trials](benchmarks/pressure-2026-12-18.ndjson) · [Longer sessions and larger windows](benchmarks/README.md)
 
 We ran the same compiled program inside Latty, Ghostty, Alacritty, Rio and WezTerm.
 We also ran Latty with its previous engine and Mirin host to separate the effect of
@@ -113,7 +113,7 @@ one core, and total resident memory in MiB. Each build contributes six samples p
   It feeds the first read directly into libghostty-vt, then combines output already queued.
   A command or close ends the batch. A separate [writer](../crates/latty-engine/src/pty/writer.rs)
   lets the engine drain the echo while a large paste is still going in.
-- The [frame clock](../crates/latty-engine/src/pace.rs) counts 1/120 s from the start of work.
+- The [frame clock](../crates/latty-engine/src/pace.rs) recovers up to 0.45 ms of timer delay at 120 Hz.
   An idle key that leaves the screen alone leaves room for the shell’s reply. A vectorized
   search identifies possible ends of shell integration commands, including split terminators.
 - [Mirin and Sumi](../../mirin/docs/metal/engine.md#presenting-a-changed-window-on-macos)

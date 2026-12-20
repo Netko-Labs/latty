@@ -1,5 +1,7 @@
 # Choosing the frame interval
 
+For the later correction to this clock, see the [120 Hz tests](host-120.md#what-changed-in-the-engine).
+
 Latty has to do two things during a burst of output. It should show recent
 text quickly and it should preserve smooth motion. A high frame count alone
 can hide a queue of old frames. A low delay can hide skipped updates.
