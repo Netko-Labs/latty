@@ -112,6 +112,7 @@ test('host archive preserves unseen writes and cross-checks its clocks and count
     medianMs: 4,
     rssMiB: 80,
     instructionsPerSecond: 2e6,
+    cyclesPerSecond: 323000,
   });
   expect(() => playbackResults([trial, trial])).toThrow('out-of-order');
   expect(() =>

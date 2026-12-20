@@ -96,10 +96,13 @@ export function resourceSeries(cases: Record<string, unknown>, processes: unknow
     const rss = numbers(row.rssByProcessMiB, count);
     const memory = numbers(row.footprintByProcessMiB, count);
     const peaks = numbers(row.peakFootprintByProcessMiB, count);
-    numbers(row.cyclesByProcess, count, true);
+    const cycles = numbers(row.cyclesByProcess, count, true);
     const instructions = numbers(row.instructionsByProcess, count, true);
     if (key === 'steady' || key === 'warm' || key === 'load120') {
+      // The ten-second streams let us compare CPU time with work done
+      // even when the processor runs at different speeds across launches.
       series[`${key}MillionInstructionsPerSecond`] = [sum(instructions) / 1e7];
+      series[`${key}MillionCyclesPerSecond`] = [sum(cycles) / 1e7];
       // The GUI is the Rust host in a Latty launch. Match its role in this
       // launch, since process order can change when PIDs wrap.
       const gui = processes.indexOf('gui');
@@ -107,6 +110,7 @@ export function resourceSeries(cases: Record<string, unknown>, processes: unknow
         if (processes.lastIndexOf('gui') !== gui) throw new Error('Ambiguous GUI process');
         series[`${key}GuiCpuPerSecond`] = [positive(cpu[gui], true) / 10];
         series[`${key}GuiMillionInstructionsPerSecond`] = [positive(instructions[gui], true) / 1e7];
+        series[`${key}GuiMillionCyclesPerSecond`] = [positive(cycles[gui], true) / 1e7];
         series[`${key}GuiMiB`] = [positive(rss[gui])];
         series[`${key}GuiFootprintMiB`] = [positive(memory[gui])];
       }

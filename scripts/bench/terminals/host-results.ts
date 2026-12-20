@@ -53,6 +53,7 @@ function measurement(sample: unknown) {
     late: visual.missed + cpu.missed,
     cpuMs,
     instructions: positive(numbers(stats.instructionsByProcess, 1)[0]) / seconds,
+    cycles: positive(numbers(stats.cyclesByProcess, 1, true)[0], true) / seconds,
     rss: positive(stats.rssMiB),
     footprint: positive(numbers(stats.footprintByProcessMiB, 1)[0]),
   };
@@ -100,6 +101,7 @@ export function playbackResults(samples: unknown[]) {
       lateWritesAcrossBothPasses: group.reduce((n, run) => n + run.late, 0),
       cpuMsPerSecond: median(group.map((run) => run.cpuMs)),
       instructionsPerSecond: median(group.map((run) => run.instructions)),
+      cyclesPerSecond: median(group.map((run) => run.cycles)),
       rssMiB: median(group.map((run) => run.rss)),
       footprintMiB: median(group.map((run) => run.footprint)),
     };
