@@ -91,6 +91,47 @@ host sets the maximum drawable count on `CAMetalLayer` to two.
 Two drawables reduced the delay of rapid updates but showed fewer of them.
 Typing during output took about 3 ms longer. We kept three drawables.
 
+## Waiting for a Metal presentation
+
+We repeated the test after the [compact host and engine changes](host-120.md)
+on a 172 × 43 grid. A prototype counted ordinary Metal submissions until
+their presentation handlers ran. If three were still outstanding, it
+deferred the next draw callback once and let the display link retry.
+Synchronous resizing kept its normal path. No thread waited for a
+notification. The driver and the engine were identical in the two builds.
+
+[Four pairs](guard-wide-2026-12-19.ndjson) used the long foreground test
+with the separate sustained CPU pass. Each build received 4,800 rapid
+updates. The release host starts with hash `e202aba5fc0c`. The test host
+starts with `10247f237a12`.
+
+| Host | Seen | Within 16.67 ms | Median / p95 ms | Rust CPU ms/s | App CPU ms/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Compact | 4,710 | 28.0% | 21.26 / 30.94 | 224.1 | 402.8 |
+| Defer once | 4,713 | 24.4% | 18.42 / 21.84 | 251.5 | 448.0 |
+
+The prototype reduced p95 by 9.10 ms. It cost more Rust CPU in all four
+pairs and a smaller fraction of the writes met the two-interval deadline.
+We kept the existing presentation path.
+
+## Reducing the correction for a late PTY frame
+
+[Four wide-window pairs](pace-240-wide-2026-12-19.ndjson) held the
+compact host fixed and changed the maximum timer correction. Both engines
+restarted the schedule after 1.2 ms of delay. The 0.24 ms prototype
+(`70f726f7c5ff`) gave the presentation queue more time to drain.
+
+| Maximum correction | Updates/s | Within 16.67 ms | Median / p95 ms | Rust CPU ms/s | App CPU ms/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.45 ms | 118.00 | 18.6% | 23.95 / 34.92 | 221.7 | 396.8 |
+| 0.24 ms | 117.35 | 54.3% | 13.03 / 28.06 | 230.6 | 418.5 |
+
+The smaller correction cut median delay by 10.92 ms. It also cost
+4.0% more host CPU and 5.5% more app CPU. Each build ran in four
+separate launches. Only in the third did the smaller correction raise
+the median delay. It raised app CPU in all four. We kept 0.45 ms for
+the full comparison, where CPU and coverage matter as well as delay.
+
 ## Repeating a pair
 
 Build two release versions following the [setup instructions](../terminals.md#reproduce).

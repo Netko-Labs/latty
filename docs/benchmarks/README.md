@@ -9,6 +9,7 @@ to see how much the measurements varied between launches.
 ## CPU, memory and 120 Hz on 19 December
 
 The [host study](host-120.md) compares direct replay with live PTY output.
+[Explore its timing traces and five-terminal rankings](host-120.html).
 The [compiled driver measurements](resources.md) compare the original app on Bun 1.4
 and 1.5, the updated source and the compiled driver. The
 [interactive comparison](resources.html) includes a separate run against

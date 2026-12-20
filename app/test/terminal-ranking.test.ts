@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { readReport } from '../../scripts/bench/terminals/archive.ts';
 import { ROOT } from '../../scripts/bench/terminals/programs.ts';
-import { ranking } from '../../scripts/bench/terminals/rank.ts';
+import { observedGaps, ranking } from '../../scripts/bench/terminals/rank.ts';
 import { object } from '../../scripts/bench/terminals/validate.ts';
 
 const load = async (name = 'field-wide') =>
@@ -22,6 +22,28 @@ test('a skipped ID counts against both delivered rate and the two-frame deadline
   expect(ranking(data, 'p50').results[0]?.program).toBe('alacritty');
   expect(ranking(data, 'p95').results[1]?.program).toBe('ghostty');
   expect(ranking(data, 'rss').results[0]?.program).toBe('rio');
+});
+
+test('update spacing includes skipped frames and stops at a launch boundary', async () => {
+  const sample = {
+    frames: 24,
+    cases: { fast: { data: { first: 62 } } },
+    display: {
+      ratio: 1e6,
+      events: [
+        [61, 10, 17],
+        [62, 30, 32],
+        [63, 38, 45],
+        [66, 60, 90],
+      ],
+    },
+  };
+  expect(observedGaps(sample)).toEqual([8, 22]);
+  expect([sample, sample].flatMap(observedGaps)).toEqual([8, 22, 8, 22]);
+  const { results } = ranking(await load(), 'gap');
+  const gaps = results.map((r) => r.gap);
+  expect(gaps).not.toContain(null);
+  expect(gaps).toEqual(gaps.toSorted((a, b) => Number(a) - Number(b)));
 });
 
 test('resource ties share the same rank and the next place skips the tie', async () => {
