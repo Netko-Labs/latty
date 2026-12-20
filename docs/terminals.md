@@ -205,6 +205,15 @@ increment the invalid counter. Consecutive copies of an ID count once.
   can all affect coverage. A marker alone cannot verify the other glyphs in a frame.
   The fixed time comparison counts all scheduled updates seen within 1/60 s of
   the write. It uses that same time budget at both input rates.
+- [Latency by launch](../scripts/bench/terminals/latency.ts) separates key delivery
+  to the running program from its echo reaching the compositor. For redraws it
+  includes every PTY write in the producer statistics, even if no matching
+  marker appeared. A long write can include time blocked by the terminal.
+  The probe records actual starts on an absolute schedule. Subtract each
+  scheduled offset, then subtract the earliest remaining timestamp. This is
+  a lower bound on start lateness because even the earliest write may have
+  started late. The report counts writes and starts that exceeded one update
+  period at each rate. No slow samples are removed from the comparison.
 - The software path excludes a physical keyboard, panel scanout and pixel response.
   A display’s maximum refresh rate does not guarantee a fixed refresh interval.
   The observer adds work even though its CPU time is excluded from the app total.
@@ -296,5 +305,6 @@ To audit the recorded runs or archive a new one, use
 bun scripts/bench/terminals/report.ts docs/benchmarks/macos-2026-12-18.ndjson --check \
   docs/benchmarks/wide-2026-12-18.ndjson
 bun scripts/bench/terminals/metrics.ts docs/benchmarks/macos-2026-12-18.ndjson
+bun scripts/bench/terminals/latency.ts docs/benchmarks/macos-2026-12-18.ndjson
 bun scripts/bench/terminals/archive.ts /tmp/latty-run.json > /tmp/latty-run.ndjson
 ```
