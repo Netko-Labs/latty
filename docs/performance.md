@@ -16,6 +16,8 @@ at least three quarters of the same group let those rows share a grid. A sparse 
 splits just that group, sending at most eight rows for a one-line change. Further
 single-row edits send one row each. Moving the cursor sends no grid data. At 172 × 43,
 continuous redraws use six grid sets. The earlier results below used 43.
+See [paired measurements](benchmarks/row-groups.md) for host CPU and delivery and
+[frame deadlines](benchmarks/frame-deadlines.md) for what happens during a PTY write.
 
 ## Repeat the comparison
 

@@ -35,6 +35,8 @@
       using the same PTY inputs on both grids
 - [x] Isolate [Rust host CPU time and 120 Hz delivery](../docs/benchmarks/host-120.md)
       and rank sustained runs by latency, visible updates, CPU or memory
+- [x] Measure [dense redraws, cursor edits and styled rows](../docs/benchmarks/row-groups.md)
+      with matched driver, engine and host comparisons
 
 ## 4. Features libghostty-vt already has the API for
 
