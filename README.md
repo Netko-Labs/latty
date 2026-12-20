@@ -31,7 +31,8 @@ The [terminal comparison](docs/terminals.html) measures typing, sustained output
 CPU time and memory across Latty, Ghostty, Alacritty, Rio and WezTerm. See the
 [method and raw measurements](docs/terminals.md) to reproduce the run. The
 [120 Hz comparison](docs/benchmarks/resources.html) separates the Bun upgrade, rendering
-changes and compiled driver on both terminal sizes.
+changes and compiled driver on both terminal sizes. The [Rust host study](docs/benchmarks/host-120.md)
+measures how many updates reach the compositor with and without the live PTY.
 
 ## Build
 

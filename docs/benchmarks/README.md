@@ -2,13 +2,14 @@
 
 The [main comparison](../terminals.md) uses Latty’s normal 760 × 480 window.
 Archive names use the local date in Bogotá. Timestamps in the raw files use UTC.
-Each [archived run](macos-2026-12-18.ndjson) begins with the configuration and
+A [desktop comparison](macos-2026-12-18.ndjson) begins with the configuration and
 binary digests, followed by one record per launch. Use the [interactive report](../terminals.html)
 to see how much the measurements varied between launches.
 
 ## CPU, memory and 120 Hz on 19 December
 
-The [new measurements](resources.md) compare the original app on Bun 1.4
+The [host study](host-120.md) compares direct replay with live PTY output.
+The [compiled driver measurements](resources.md) compare the original app on Bun 1.4
 and 1.5, the updated source and the compiled driver. The
 [interactive comparison](resources.html) includes a separate run against
 four native terminals on both grids. It can show per-process costs,
