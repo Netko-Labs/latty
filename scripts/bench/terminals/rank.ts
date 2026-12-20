@@ -1,0 +1,104 @@
+/** Rank one completed desktop experiment by a single measurement.
+ * bun scripts/bench/terminals/rank.ts trials.ndjson [visible|within|p50|p95|key|busy|cpu|rss]
+ * Use the same input for each ranking. The capture-free CPU phase and
+ * the observed 120 Hz phase measure different work. */
+import { readReport } from './archive.ts';
+import { scheduledFrames } from './markers.ts';
+import { headline, type Metric, summarize } from './metrics.ts';
+import { object, positive } from './validate.ts';
+
+const axes = {
+  visible: 'observed IDs per scheduled second',
+  within: 'percent of all writes visible within 16.67 ms',
+  p50: 'median delay for observed IDs (ms)',
+  p95: 'p95 delay for observed IDs (ms)',
+  key: 'median idle key delay (ms)',
+  busy: 'median key delay during output (ms)',
+  cpu: 'app CPU time (ms/s)',
+  rss: 'app RSS (MiB)',
+};
+
+type Axis = keyof typeof axes;
+
+function axis(name: string): name is Axis {
+  return Object.hasOwn(axes, name);
+}
+
+function value(metrics: Record<string, Metric>, key: string) {
+  const metric = metrics[key];
+  if (!metric) throw new Error(`Missing ${key} measurement`);
+  return metric;
+}
+
+export function ranking(input: unknown, by = 'visible') {
+  if (!axis(by)) throw new Error(`Choose one of ${Object.keys(axes).join(', ')}`);
+  const { mode, cols, rows, rounds, trials, builds } = object(input);
+  if (
+    typeof mode !== 'string' ||
+    !mode.includes('visual') ||
+    !mode.includes('load120') ||
+    !Array.isArray(trials)
+  )
+    throw new Error('Compare a completed visual run with --steady');
+  const metrics = summarize(input);
+  const frames = scheduledFrames(mode);
+  const sent = (positive(rounds) * frames * 3) / 2;
+  const hz = positive(object(object(trials[0]).display).hz);
+  for (const raw of trials) {
+    const trial = object(raw);
+    const build = object(object(builds)[String(trial.program)]);
+    if (build.version !== trial.version) throw new Error('Build version disagrees with trial');
+  }
+  const values = Object.entries(metrics).map(([program, group]) => {
+    const count = (key: string) => headline(key, value(group, key), frames).n;
+    const middle = (key: string) => value(group, key).median;
+    const seen = count('fastSeen');
+    return {
+      program,
+      seen,
+      visible: (120 * seen) / sent,
+      within: (100 * count('fastWithin')) / sent,
+      p50: middle('fastMs'),
+      p95: value(group, 'fastMs').p95,
+      key: middle('keysMs'),
+      busy: middle('busyMs'),
+      cpu: middle('load120CpuPerSecond'),
+      rss: middle('load120MiB'),
+    };
+  });
+  const higher = by === 'visible' || by === 'within';
+  values.sort((a, b) => (higher ? b[by] - a[by] : a[by] - b[by]));
+  // Exact ties share their place. Only round values for printing.
+  let place = 0;
+  const results = values.map((row, i) => {
+    if (values[i - 1]?.[by] !== row[by]) place = i + 1;
+    return { place, ...row };
+  });
+  return { cols, rows, rounds, sent, hz, metric: axes[by], results };
+}
+
+if (import.meta.main) {
+  const [, , path, by] = Bun.argv;
+  if (!path) throw new Error('Pass a completed JSON or NDJSON report');
+  const report = ranking(await readReport(path), by);
+  const { cols, rows, rounds, sent, hz, metric, results } = report;
+  console.log(
+    `${cols} × ${rows}, ${hz} Hz display, ${rounds} launches and ${sent} writes per terminal`,
+  );
+  console.log(`Ranked by ${metric}`);
+  console.table(
+    results.map((row) => ({
+      rank: row.place,
+      program: row.program,
+      seen: row.seen,
+      'seen/s': row.visible.toFixed(2),
+      '≤16.67 ms': `${row.within.toFixed(2)}%`,
+      'p50 ms': row.p50.toFixed(2),
+      'p95 ms': row.p95.toFixed(2),
+      'key ms': row.key.toFixed(2),
+      'busy ms': row.busy.toFixed(2),
+      'CPU ms/s': row.cpu.toFixed(1),
+      'RSS MiB': row.rss.toFixed(1),
+    })),
+  );
+}
