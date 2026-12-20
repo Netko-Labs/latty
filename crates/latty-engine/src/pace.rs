@@ -1,11 +1,15 @@
 //! Rate-limit real screen work. Account for the time spent extracting
-//! and sending a frame. Keep at most one new frame per 120 Hz interval.
+//! and sending a frame. Track 120 Hz deadlines through small wakeup delays.
 use std::time::{Duration, Instant};
 
 // Rounding this down to 8 ms lets the producer run at 125 Hz. At a
 // steady 120 Hz that can leave older frames waiting to be presented.
-// Rebase after a late wake instead of submitting catch-up frames.
 const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 120);
+// A short timer overshoot on every frame otherwise accumulates into a
+// missed update. Recover at most this much of the previous interval,
+// and restart the clock outright after a stall or idle period.
+const MAX_CORRECTION: Duration = Duration::from_micros(450);
+const RESTART_AFTER: Duration = Duration::from_micros(1_200);
 
 pub(crate) struct Pace {
     last: Instant,
@@ -42,7 +46,12 @@ impl Pace {
         // A key at the bottom can change nothing until the shell echoes it.
         // PTY-only work (e.g. title changes in hidden tabs) is still paced.
         if self.pty || drew {
-            self.last = started;
+            let late = started.saturating_duration_since(self.last + INTERVAL);
+            self.last = if self.pty && drew && late <= RESTART_AFTER {
+                started - late.min(MAX_CORRECTION)
+            } else {
+                started
+            };
         }
         self.pending = false;
         self.pty = false;
@@ -88,6 +97,54 @@ mod tests {
         // Time spent extracting and sending is already part of the interval.
         let sent = late + Duration::from_millis(3);
         assert_eq!(pace.wait(sent), INTERVAL - Duration::from_millis(3));
+    }
+
+    #[test]
+    fn steady_output_absorbs_small_late_wakes_without_running_ahead() {
+        let start = Instant::now();
+        let mut pace = Pace::new(start);
+        pace.finish(start, true);
+        pace.output();
+        for frame in 1..=1200 {
+            let due = start + INTERVAL * frame;
+            assert_eq!(
+                pace.wait(due - Duration::from_nanos(1)),
+                Duration::from_nanos(1)
+            );
+            let actual = due + Duration::from_micros(200);
+            assert!(pace.wait(actual).is_zero());
+            pace.finish(actual, true);
+            pace.output();
+            assert_eq!(pace.wait(actual), INTERVAL - Duration::from_micros(200));
+        }
+    }
+
+    #[test]
+    fn only_a_visible_pty_frame_recovers_a_bounded_delay() {
+        let start = Instant::now();
+        for (output, drew, late, saved) in [
+            (true, true, RESTART_AFTER, MAX_CORRECTION),
+            (
+                true,
+                true,
+                RESTART_AFTER + Duration::from_nanos(1),
+                Duration::ZERO,
+            ),
+            (false, true, MAX_CORRECTION, Duration::ZERO),
+            (true, false, MAX_CORRECTION, Duration::ZERO),
+        ] {
+            let mut pace = Pace::new(start);
+            pace.finish(start, true);
+            if output {
+                pace.output();
+            } else {
+                pace.input();
+            }
+            let actual = start + INTERVAL + late;
+            pace.finish(actual, drew);
+            pace.output();
+            assert_eq!(pace.wait(actual), INTERVAL - saved);
+        }
     }
 
     #[test]

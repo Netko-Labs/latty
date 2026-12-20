@@ -54,13 +54,17 @@ the shell. Closing stdin hangs up the shell.
 
 ### Scheduling and flow control
 
-The engine measures 1/120 second from the start of frame work. It uses a fresh
-deadline after a late wake. While waiting it can combine further output. This
-limits how far screen production can run ahead on a 120 Hz display. The resulting
-frame rate can be lower, especially when the OS wakes the engine late. A key that leaves
-the screen unchanged can receive its echo immediately after an idle period. Repeated PTY
-events still share a frame slot. Before reporting an exit, the engine can flush one final
-visible frame. No new wire fields are required.
+The engine aims for 120 frame starts per second and combines output until
+the next deadline. Extraction and writing count against that interval.
+After a visible PTY update, the clock can recover up to 0.45 ms of a late
+wake on the next interval. It never moves the next deadline ahead of the
+original 120 Hz schedule. A delay over 1.2 ms resets the clock to the actual
+start, so a stall cannot trigger a burst of catch-up frames.
+
+Hidden output and changes caused solely by app commands keep the full
+interval. A key that leaves the screen unchanged can receive its echo
+immediately after an idle period. Before reporting an exit the engine can
+flush one final visible frame.
 
 The reader queues at most 64 messages, each PTY read at most 16 KiB. Parsing starts with
 the first read and combines available reads until it reaches 64 KiB, encounters a command
