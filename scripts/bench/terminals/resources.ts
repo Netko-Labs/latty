@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseRecovery } from '../recovery.ts';
 import { readReport } from './archive.ts';
+import { binary, fingerprint, requireMatch } from './cohort.ts';
 import { ROOT } from './programs.ts';
 import { recoveryChart } from './recovery-chart.ts';
 import { study } from './study.ts';
@@ -15,19 +16,6 @@ const sources = ['cost-wide', 'cost-small', 'field-wide', 'field-small'] as cons
 
 export function published() {
   return Promise.all(sources.map((name) => readReport(join(folder, `${name}-2026-12-19.ndjson`))));
-}
-
-function requireMatch(a: unknown, b: unknown, label: string) {
-  if (a === undefined || !Bun.deepEquals(a, b)) throw new Error(`Inconsistent ${label}`);
-}
-
-function binary(report: unknown, name: string) {
-  return object(object(object(report).builds)[name]);
-}
-
-function fingerprint(report: unknown, name: string) {
-  const { bounds: _windowSize, ...value } = binary(report, name);
-  return value;
 }
 
 // Compare the fixed input phases. The busy key phase continues until all

@@ -1,9 +1,47 @@
 # How close can Latty get to 120 Hz?
 
+[Explore the 10-second runs and terminal rankings](host-120.html)
+
 The [direct host test](#the-host-on-its-own) replays a recording. The
 [live comparison](#live-latty) starts at a PTY write and includes the
 engine and the React app. The answers differ because the engine can
 combine several chunks of PTY output before it sends a frame.
+
+## Five terminals
+
+All five ran the same screen updates in each window size. Each started
+in each position once across five rounds. The observer followed 6,000
+writes per program per size in the [wide](terminal-wide-2026-12-19.ndjson)
+and [default](terminal-small-2026-12-19.ndjson) runs. The other builds were
+Ghostty 1.4.0, Alacritty 0.17.0, WezTerm 20240203-110809-5046fc22 and Rio 0.5.32.
+
+| Cells | Terminal | Seen/s | Within 16.67 ms | Median / p95 ms | Idle / busy key ms | CPU ms/s | RSS MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 172 × 43 | Rio | 119.66 | 0.18% | 29.83 / 34.24 | 13.96 / 22.67 | 362.0 | 106.4 |
+| 172 × 43 | Latty | 118.62 | 1.67% | 27.64 / 30.29 | 11.89 / 11.67 | 413.0 | 160.5 |
+| 172 × 43 | Ghostty | 112.00 | 19.72% | 18.88 / 22.67 | 19.93 / 19.42 | 387.0 | 133.5 |
+| 172 × 43 | Alacritty | 101.90 | 72.05% | 13.05 / 18.71 | 11.28 / 11.32 | 204.0 | 107.4 |
+| 172 × 43 | WezTerm | 39.24 | 4.93% | 21.88 / 29.13 | 30.41 / 43.06 | 369.0 | 293.4 |
+| 93 × 23 | Latty | 119.10 | 38.15% | 19.59 / 26.42 | 11.66 / 11.04 | 307.0 | 151.8 |
+| 93 × 23 | Rio | 114.96 | 11.45% | 26.01 / 31.97 | 13.98 / 22.54 | 304.0 | 104.7 |
+| 93 × 23 | Alacritty | 114.46 | 88.47% | 11.05 / 17.95 | 10.91 / 10.86 | 143.0 | 103.9 |
+| 93 × 23 | Ghostty | 102.96 | 32.15% | 17.72 / 23.16 | 19.49 / 19.62 | 311.0 | 130.9 |
+| 93 × 23 | WezTerm | 39.94 | 12.48% | 20.91 / 25.10 | 30.70 / 38.83 | 279.0 | 213.4 |
+
+Latty ranked second for both delivery and typing under load in the wide
+window. In the default window it led on delivery and placed second for
+typing under load. It placed fourth for p95 delay and memory on both
+grids. CPU use ranked fifth in the wide window and fourth in the default.
+The median gaps between visible updates were 8.33 and 8.32 ms.
+At p95 the gaps were 9.03 and 9.87 ms. Delay from the write itself
+varied much more. Only 100 wide and 2,289 default-size writes arrived
+within two intervals. The independent Latty pairs below show how much
+that fraction can change from run to run.
+
+The five-way test uses `ps` for every app because macOS denied detailed
+process counters for Ghostty. CPU and RSS include the app processes
+and exclude the probe. We retained all completed foreground launches.
+We repeated two default-size launches after the window lost focus.
 
 ## Live Latty
 
@@ -222,6 +260,9 @@ do
     bun scripts/bench/terminals/rank.ts "$file.ndjson" || exit 1
   done
 done
+bun scripts/bench/terminals/host-study.ts \
+  "$out/app-wide.ndjson" "$out/app-small.ndjson" \
+  "$out/terminal-wide.ndjson" "$out/terminal-small.ndjson" > "$out/host-120.html"
 ```
 
 For host-only changes set both engine variables to the same binary.
@@ -231,10 +272,16 @@ the compact build, use two rounds and omit `--steady`. For the five
 terminals, point `$APPS` at the directory containing their app bundles.
 
 The [ranking command](../../scripts/bench/terminals/rank.ts) defaults to
-observed updates per scheduled second. Pass `within`, `p50`, `p95`, `key`,
+observed updates per scheduled second. Pass `within`, `p50`, `p95`, `gap`, `key`,
 `busy`, `cpu` or `rss` after the archive to rank by one of those columns.
-Equal values share a rank before rounding. Read the full set of counters
+The `gap` column gives p95 time between successive observed IDs within
+a launch. A missed ID lengthens the gap. Equal values share a rank
+before rounding. Read the full set of counters
 with `bun scripts/bench/terminals/metrics.ts "$out/app-wide.ndjson"`.
+
+The HTML file works offline. Select a second to inspect both terminals
+at that point. Run `bun scripts/bench/terminals/host-study.ts --check`
+without paths to verify the published comparison against its archives.
 
 Use `--resume` with the same arguments if the desktop loses focus during
 a live comparison. The runner validates the completed prefix, order,

@@ -33,6 +33,8 @@ CPU time and memory across Latty, Ghostty, Alacritty, Rio and WezTerm. See the
 [120 Hz comparison](docs/benchmarks/resources.html) separates the Bun upgrade, rendering
 changes and compiled driver on both terminal sizes. The [Rust host study](docs/benchmarks/host-120.md)
 measures how many updates reach the compositor with and without the live PTY.
+[Explore the ten-second traces](docs/benchmarks/host-120.html) to compare full-screen
+updates, timing gaps and typing delays across the five terminals.
 
 ## Build
 

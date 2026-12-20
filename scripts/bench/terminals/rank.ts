@@ -1,10 +1,10 @@
 /** Rank one completed desktop experiment by a single measurement.
- * bun scripts/bench/terminals/rank.ts trials.ndjson [visible|within|p50|p95|key|busy|cpu|rss]
+ * bun scripts/bench/terminals/rank.ts trials.ndjson [visible|within|p50|p95|gap|key|busy|cpu|rss]
  * Use the same input for each ranking. The capture-free CPU phase and
  * the observed 120 Hz phase measure different work. */
 import { readReport } from './archive.ts';
-import { scheduledFrames } from './markers.ts';
-import { headline, type Metric, summarize } from './metrics.ts';
+import { indexOfTimes, scheduledFrames } from './markers.ts';
+import { headline, type Metric, median, p95, summarize } from './metrics.ts';
 import { object, positive } from './validate.ts';
 
 const axes = {
@@ -12,6 +12,7 @@ const axes = {
   within: 'percent of all writes visible within 16.67 ms',
   p50: 'median delay for observed IDs (ms)',
   p95: 'p95 delay for observed IDs (ms)',
+  gap: 'p95 time between observed updates (ms)',
   key: 'median idle key delay (ms)',
   busy: 'median key delay during output (ms)',
   cpu: 'app CPU time (ms/s)',
@@ -28,6 +29,24 @@ function value(metrics: Record<string, Metric>, key: string) {
   const metric = metrics[key];
   if (!metric) throw new Error(`Missing ${key} measurement`);
   return metric;
+}
+
+// A new launch starts a new timeline. Measure the gap even if several
+// scheduled IDs were missed. Never divide it by the ID difference.
+export function observedGaps(trial: unknown) {
+  const { cases, display, frames } = object(trial);
+  const first = positive(object(object(object(cases).fast).data).first);
+  const { events, ratio } = object(display);
+  const ms = positive(ratio) / 1e6;
+  const times = indexOfTimes(events, 3, first + positive(frames) * 1.5);
+  const gaps: number[] = [];
+  let previous: number | undefined;
+  for (const [id, at] of times) {
+    if (id < first) continue;
+    if (previous !== undefined) gaps.push(ms * (at - previous));
+    previous = at;
+  }
+  return gaps;
 }
 
 export function ranking(input: unknown, by = 'visible') {
@@ -53,6 +72,8 @@ export function ranking(input: unknown, by = 'visible') {
     const count = (key: string) => headline(key, value(group, key), frames).n;
     const middle = (key: string) => value(group, key).median;
     const seen = count('fastSeen');
+    const gaps = trials.filter((t) => object(t).program === program).flatMap(observedGaps);
+    if (by === 'gap' && !gaps.length) throw new Error('Need two visible IDs in the same launch');
     return {
       program,
       seen,
@@ -60,6 +81,8 @@ export function ranking(input: unknown, by = 'visible') {
       within: (100 * count('fastWithin')) / sent,
       p50: middle('fastMs'),
       p95: value(group, 'fastMs').p95,
+      gap: gaps.length ? p95(gaps) : null,
+      medianGap: gaps.length ? median(gaps) : null,
       key: middle('keysMs'),
       busy: middle('busyMs'),
       cpu: middle('load120CpuPerSecond'),
@@ -67,7 +90,8 @@ export function ranking(input: unknown, by = 'visible') {
     };
   });
   const higher = by === 'visible' || by === 'within';
-  values.sort((a, b) => (higher ? b[by] - a[by] : a[by] - b[by]));
+  const direction = higher ? -1 : 1;
+  values.sort((a, b) => direction * (positive(a[by], true) - positive(b[by], true)));
   // Exact ties share their place. Only round values for printing.
   let place = 0;
   const results = values.map((row, i) => {
@@ -95,6 +119,7 @@ if (import.meta.main) {
       '≤16.67 ms': `${row.within.toFixed(2)}%`,
       'p50 ms': row.p50.toFixed(2),
       'p95 ms': row.p95.toFixed(2),
+      'p95 gap ms': row.gap?.toFixed(2) ?? '—',
       'key ms': row.key.toFixed(2),
       'busy ms': row.busy.toFixed(2),
       'CPU ms/s': row.cpu.toFixed(1),
