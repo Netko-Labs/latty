@@ -8,7 +8,7 @@
  * On a native grid a group can draw several rows that are changing together.
  */
 
-import { ON_COLOUR, OPACITY, toneOf, WEIGHT } from '@dashi/ui';
+import { ON_COLOUR, OPACITY, toneOf, WEIGHT } from '@dashios/ui';
 import { Text, TextGrid, type TextGridSpan, View } from '@mirinjs/metal';
 import { memo } from 'react';
 import { legibleOn, type TerminalPalette } from '../palette.ts';

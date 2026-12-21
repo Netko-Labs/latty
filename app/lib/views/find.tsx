@@ -1,6 +1,6 @@
 /** Results stay with the engine which owns the scrollback. A delayed reply
  * from a previous search may never replace the current count. */
-import { SearchField, SPACE, ToolbarButton, useColors } from '@dashi/ui';
+import { SearchField, SPACE, ToolbarButton, useColors } from '@dashios/ui';
 import { View } from '@mirinjs/metal';
 import { useEffect, useRef, useState } from 'react';
 import type { Engine } from '../engine.ts';

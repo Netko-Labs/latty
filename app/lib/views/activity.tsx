@@ -1,6 +1,6 @@
 /** Program output can label its own row, never an action. Latty supplies
  * each tab number, state, and destination, even if titles are identical. */
-import { Button, SPACE, ToolbarButton, TYPE, useColors, WEIGHT } from '@dashi/ui';
+import { Button, SPACE, ToolbarButton, TYPE, useColors, WEIGHT } from '@dashios/ui';
 import { ScrollView, Text, View } from '@mirinjs/metal';
 import { type Entry, finished, program, stateLabel } from '../activity.ts';
 import type { Tab, Tabs } from '../tabs.ts';

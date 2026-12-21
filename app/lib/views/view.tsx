@@ -16,7 +16,7 @@
  */
 
 import { hostname } from 'node:os';
-import { AppWindow, ErrorState, SPACE, useDark } from '@dashi/ui';
+import { AppWindow, ErrorState, SPACE, useDark } from '@dashios/ui';
 import type { KeyDownInfo } from '@mirinjs/metal';
 import { useEffect, useState } from 'react';
 import type { Clipboard } from '../../platform/index.ts';

@@ -1,4 +1,4 @@
-import { SPACE, WEIGHT } from '@dashi/ui';
+import { SPACE, WEIGHT } from '@dashios/ui';
 import { Text, View } from '@mirinjs/metal';
 import { contrast } from '../palette.ts';
 import { cellText, singleCluster } from '../screen.ts';

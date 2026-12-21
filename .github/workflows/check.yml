@@ -41,7 +41,7 @@ jobs:
           repository: Netko-Labs/dashiOS
           ref: ${{ steps.siblings.outputs.dashi }}
           path: dashiOS
-          sparse-checkout: packages/dashi-ui
+          sparse-checkout: packages/ui
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0

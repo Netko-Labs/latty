@@ -1,6 +1,6 @@
 /**
  * The Terminal's tabs, in the title bar's own row once a window has two or
- * more (no second bar under it): @dashi/ui's `TitleTab`s, which
+ * more (no second bar under it): @dashios/ui's `TitleTab`s, which
  * share the row's width, the one in front washed and in semibold, the ×
  * on the left and the attention dot on the right when the bell rang in a
  * tab behind. The group sits centred in the row; each tab keeps a least
@@ -9,7 +9,7 @@
  * in front always shows, so a narrow window keeps its name.
  */
 
-import { TitleTab, TitleTabMore } from '@dashi/ui';
+import { TitleTab, TitleTabMore } from '@dashios/ui';
 import { type Bounds, View } from '@mirinjs/metal';
 import { useState } from 'react';
 import { fitTabs, MORE_WIDTH, TAB_GAP, TAB_MAX } from '../strip-fit.ts';
