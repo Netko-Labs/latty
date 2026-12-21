@@ -56,13 +56,16 @@ the shell. Closing stdin hangs up the shell.
 
 The engine aims for 120 frame starts per second and combines output until
 the next deadline. Extraction and writing count against that interval.
-After a visible PTY update, the clock can recover up to 0.45 ms of a late
-wake on the next interval. It never moves the next deadline ahead of the
-original 120 Hz schedule. A delay over 1.2 ms resets the clock to the actual
-start, so a stall cannot trigger a burst of catch-up frames.
+Consecutive visible PTY frames share an 8.33 ms schedule. A frame can
+start up to a third of an interval early (2.78 ms). It spends its original
+slot, so the next slot stays put. After a late wake the clock can recover
+up to 1.5 ms on the next frame. It keeps actual starts at
+least five eighths of an interval apart (5.21 ms) and resets after a delay
+over 3.125 ms. A stall cannot build up credit for a burst of updates.
 
-Hidden output and changes caused solely by app commands keep the full
-interval. A key that leaves the screen unchanged can receive its echo
+Hiding the tab clears the schedule. Hidden output and changes caused
+solely by app commands use a full interval from the last actual start.
+A key that leaves the screen unchanged can receive its echo
 immediately after an idle period. Before reporting an exit the engine can
 flush one final visible frame.
 

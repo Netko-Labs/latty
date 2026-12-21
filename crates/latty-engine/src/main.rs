@@ -177,6 +177,9 @@ fn main() {
                         // any colour, size or scrollback changes made in the meantime.
                         force |= next && !visible;
                         visible = next;
+                        if !next {
+                            pace.hide();
+                        }
                     }
                     Input::Focus { active } => vt.focus(active),
                     Input::Mouse(event) => vt.mouse(event),

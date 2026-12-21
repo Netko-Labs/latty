@@ -4,18 +4,24 @@ use std::time::{Duration, Instant};
 
 // Rounding this down to 8 ms lets the producer run at 125 Hz. At a
 // steady 120 Hz that can leave older frames waiting to be presented.
-const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 120);
-// A short timer overshoot on every frame otherwise accumulates into a
-// missed update. Recover at most this much of the previous interval,
-// and restart the clock outright after a stall or idle period.
-const MAX_CORRECTION: Duration = Duration::from_micros(450);
-const RESTART_AFTER: Duration = Duration::from_micros(1_200);
+const PERIOD_NS: u64 = 1_000_000_000 / 120;
+const INTERVAL: Duration = Duration::from_nanos(PERIOD_NS);
+// A writer aiming at 120 Hz can arrive a few milliseconds either side
+// of the ideal slot. Let one visible update start up to a third of a
+// period early, without moving the following slots forward. Limit the
+// amount of time two consecutive draws can make up between them.
+const ADVANCE: Duration = Duration::from_nanos(PERIOD_NS / 3);
+const RECOVERY: Duration = Duration::from_micros(1_500);
+const RESTART_AFTER: Duration = Duration::from_nanos(PERIOD_NS * 3 / 8);
 // A short tail often follows a large PTY read. A partial frame would
 // leave that tail waiting for the next 8.33 ms slot.
 const TAIL_WAIT: Duration = Duration::from_micros(200);
 
 pub(crate) struct Pace {
-    last: Instant,
+    // Real starts bound the shortest gap. Only visible PTY frames
+    // carry a position on the 120 Hz clock into the next update.
+    started: Instant,
+    slot: Option<Instant>,
     pending: bool,
     pty: bool,
     collect_until: Option<Instant>,
@@ -24,7 +30,8 @@ pub(crate) struct Pace {
 impl Pace {
     pub(crate) fn new(now: Instant) -> Self {
         Self {
-            last: now - INTERVAL,
+            started: now - INTERVAL,
+            slot: None,
             pending: true,
             pty: false,
             collect_until: None,
@@ -35,7 +42,13 @@ impl Pace {
         if !self.pending {
             return Duration::from_secs(3600);
         }
-        let due = self.last + INTERVAL;
+        let due = match self.slot {
+            Some(slot) if self.pty => {
+                let earliest = self.started + (INTERVAL - RESTART_AFTER);
+                (slot + INTERVAL - ADVANCE).max(earliest)
+            }
+            _ => self.started + INTERVAL,
+        };
         self.collect_until
             .unwrap_or(due)
             .max(due)
@@ -59,16 +72,24 @@ impl Pace {
         self.collect_until = None;
     }
 
+    pub(crate) fn hide(&mut self) {
+        self.slot = None;
+    }
+
     pub(crate) fn finish(&mut self, started: Instant, drew: bool) {
         // A key at the bottom can change nothing until the shell echoes it.
         // PTY-only work (e.g. title changes in hidden tabs) is still paced.
         if self.pty || drew {
-            let late = started.saturating_duration_since(self.last + INTERVAL);
-            self.last = if self.pty && drew && late <= RESTART_AFTER {
-                started - late.min(MAX_CORRECTION)
-            } else {
-                started
-            };
+            self.slot = (self.pty && drew).then(|| {
+                let due = self.slot.unwrap_or(self.started) + INTERVAL;
+                if started.saturating_duration_since(due) > RESTART_AFTER {
+                    started
+                } else {
+                    // An early draw spends this slot, never the next one.
+                    due.max(started - RECOVERY)
+                }
+            });
+            self.started = started;
         }
         self.pending = false;
         self.pty = false;
@@ -94,9 +115,8 @@ mod tests {
         let drawn = start + TAIL_WAIT;
         pace.finish(drawn, true);
         pace.output(Some(drawn));
-        // The usual correction keeps the next start on the original
-        // clock even after spending 200 µs collecting this frame.
-        assert_eq!(pace.wait(drawn), INTERVAL - TAIL_WAIT);
+        // Collection time is part of the period, even on an early draw.
+        assert_eq!(pace.wait(drawn), INTERVAL - TAIL_WAIT - ADVANCE);
         let due = start + INTERVAL;
         pace.output(Some(due));
         assert!(pace.wait(due).is_zero());
@@ -153,55 +173,64 @@ mod tests {
     }
 
     #[test]
-    fn an_early_update_waits_and_a_late_one_does_not_advance_the_next_deadline() {
+    fn the_first_update_waits_and_a_stall_restarts_the_clock() {
         let start = Instant::now();
         let mut pace = Pace::new(start);
         pace.finish(start, true);
         pace.output(None);
         let early = start + Duration::from_millis(8);
         assert_eq!(pace.wait(early), Duration::from_nanos(333_333));
-        let late = start + Duration::from_millis(10);
+        let late = start + INTERVAL + RESTART_AFTER + Duration::from_millis(1);
         assert!(pace.wait(late).is_zero());
         pace.finish(late, true);
         pace.output(None);
         // Time spent extracting and sending is already part of the interval.
         let sent = late + Duration::from_millis(3);
-        assert_eq!(pace.wait(sent), INTERVAL - Duration::from_millis(3));
+        assert_eq!(
+            pace.wait(sent),
+            INTERVAL - ADVANCE - Duration::from_millis(3)
+        );
     }
 
     #[test]
-    fn steady_output_absorbs_small_late_wakes_without_running_ahead() {
+    fn early_and_late_starts_cannot_accelerate_the_120_hz_clock() {
         let start = Instant::now();
         let mut pace = Pace::new(start);
-        pace.finish(start, true);
         pace.output(None);
+        pace.finish(start, true);
+        let mut last = start;
         for frame in 1..=1200 {
             let due = start + INTERVAL * frame;
+            pace.output(None);
+            let ready = last + pace.wait(last);
+            assert!(ready >= due - ADVANCE);
+            assert!(ready >= last + INTERVAL - RESTART_AFTER);
             assert_eq!(
-                pace.wait(due - Duration::from_nanos(1)),
+                pace.wait(ready - Duration::from_nanos(1)),
                 Duration::from_nanos(1)
             );
-            let actual = due + Duration::from_micros(200);
+            let actual = if frame % 3 == 0 {
+                due + RECOVERY
+            } else {
+                ready
+            };
             assert!(pace.wait(actual).is_zero());
             pace.finish(actual, true);
-            pace.output(None);
-            assert_eq!(pace.wait(actual), INTERVAL - Duration::from_micros(200));
+            last = actual;
         }
+        assert_eq!(last, start + INTERVAL * 1200 + RECOVERY);
     }
 
     #[test]
-    fn only_a_visible_pty_frame_recovers_a_bounded_delay() {
+    fn bounded_recovery_only_applies_to_consecutive_visible_pty_updates() {
         let start = Instant::now();
-        for (output, drew, late, saved) in [
-            (true, true, RESTART_AFTER, MAX_CORRECTION),
-            (
-                true,
-                true,
-                RESTART_AFTER + Duration::from_nanos(1),
-                Duration::ZERO,
-            ),
-            (false, true, MAX_CORRECTION, Duration::ZERO),
-            (true, false, MAX_CORRECTION, Duration::ZERO),
+        let stall = RESTART_AFTER + Duration::from_nanos(1);
+        for (output, drew, late, gain) in [
+            (true, true, Duration::ZERO, ADVANCE),
+            (true, true, RESTART_AFTER, RESTART_AFTER),
+            (true, true, stall, ADVANCE),
+            (false, true, RECOVERY, Duration::ZERO),
+            (true, false, RECOVERY, Duration::ZERO),
         ] {
             let mut pace = Pace::new(start);
             pace.finish(start, true);
@@ -212,9 +241,28 @@ mod tests {
             }
             let actual = start + INTERVAL + late;
             pace.finish(actual, drew);
+            pace.input();
+            assert_eq!(pace.wait(actual), INTERVAL);
             pace.output(None);
-            assert_eq!(pace.wait(actual), INTERVAL - saved);
+            assert_eq!(pace.wait(actual), INTERVAL - gain);
         }
+    }
+
+    #[test]
+    fn hiding_a_window_restores_the_full_interval_even_after_an_early_draw() {
+        let now = Instant::now();
+        let mut pace = Pace::new(now);
+        pace.output(None);
+        pace.finish(now, true);
+        pace.output(None);
+        let early = now + INTERVAL - ADVANCE;
+        assert!(pace.wait(early).is_zero());
+        pace.finish(early, true);
+        pace.input();
+        assert_eq!(pace.wait(early), INTERVAL);
+        pace.hide();
+        pace.output(None);
+        assert_eq!(pace.wait(early), INTERVAL);
     }
 
     #[test]
