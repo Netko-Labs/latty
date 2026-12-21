@@ -6,9 +6,9 @@ A [desktop comparison](macos-2026-12-18.ndjson) begins with the configuration an
 binary digests, followed by one record per launch. Use the [interactive report](../terminals.html)
 to see how much the measurements varied between launches.
 
-## CPU, memory and 120 Hz on 19 and 20 December
+## [Latency from the PTY to the compositor](latency.md) · [Compare five terminals](latency.html)
 
-The [new comparison](row-groups.md) adds grouped rows to the [first host study](host-120.md).
+The [stage timings](latency-stages.md) separate scheduling, drawing and presentation. The [previous comparison](row-groups.md) adds grouped rows to the [first host study](host-120.md).
 [Explore timing traces and rankings for both builds](host-120.html).
 The [compiled driver measurements](resources.md) compare the original app on Bun 1.4
 and 1.5, the updated source and the compiled driver. The

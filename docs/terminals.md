@@ -1,6 +1,6 @@
 # Comparing terminal windows
 
-[Latest 120 Hz runs](benchmarks/row-groups.md) · [Rank five terminals](benchmarks/host-120.html) · [First host study](benchmarks/host-120.md) · [120 Hz and compiled Latty](benchmarks/resources.html) · [Explore the measurements](terminals.html) · [Raw desktop trials](benchmarks/macos-2026-12-18.ndjson) · [Engine stress trials](benchmarks/pressure-2026-12-18.ndjson) · [Longer sessions and larger windows](benchmarks/README.md)
+[Latest latency results](benchmarks/latency.md) · [Compare five terminals](benchmarks/latency.html) · [Row grouping](benchmarks/row-groups.md) · [Earlier 120 Hz traces](benchmarks/host-120.html) · [First host study](benchmarks/host-120.md) · [Compiled Latty](benchmarks/resources.html) · [Original results](terminals.html) · [Raw desktop trials](benchmarks/macos-2026-12-18.ndjson) · [Engine stress trials](benchmarks/pressure-2026-12-18.ndjson) · [Longer sessions and larger windows](benchmarks/README.md)
 
 We ran the same compiled program inside Latty, Ghostty, Alacritty, Rio and WezTerm.
 We also ran Latty with its previous engine and Mirin host to separate the effect of
