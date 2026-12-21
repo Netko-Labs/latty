@@ -157,23 +157,35 @@ private struct Observe {
     @MainActor
     static func run() async throws {
         let args = CommandLine.arguments
-        guard args.count >= 3, let pid = pid_t(args[1]), pid > 1,
-              let app = NSRunningApplication(processIdentifier: pid) else {
+        guard args.count >= 3, let pid = pid_t(args[1]), pid > 1 else {
+            throw Problem("Expected a running GUI process")
+        }
+        // The PTY can answer before Launch Services knows about its window.
+        // Registration and activation share the startup budget. Never retry
+        // a lost focus check or switch to another process during a trial.
+        if args[2] == "--activate" {
+            var owner: NSRunningApplication?
+            var tries = 0
+            for _ in 0..<40 {
+                if owner == nil { owner = NSRunningApplication(processIdentifier: pid) }
+                if let app = owner {
+                    if app.isTerminated { throw Problem("Terminal exited before activation") }
+                    if app.isActive { return }
+                    if tries == 0 || tries == 15 { _ = app.activate(options: []) }
+                    tries += 1
+                } else if kill(pid, 0) != 0 {
+                    throw Problem("Expected a running GUI process")
+                }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            throw Problem("The terminal did not become active")
+        }
+        guard let app = NSRunningApplication(processIdentifier: pid) else {
             throw Problem("Expected a running GUI process")
         }
         if args[2] == "--check-active" {
             guard app.isActive else { throw Problem("Terminal lost focus during sustained output") }
             return
-        }
-        // A command-line launch does not always activate the new application.
-        // Do this before warmup and outside all measurement intervals.
-        if args[2] == "--activate" {
-            for step in 0..<40 {
-                if app.isActive { return }
-                if step == 0 || step == 15 { _ = app.activate(options: []) }
-                try await Task.sleep(nanoseconds: 50_000_000)
-            }
-            throw Problem("The terminal did not become active")
         }
         // Direct host playback has no input phase. It never posts a key.
         let playback = args[2] == "--playback"

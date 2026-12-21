@@ -160,12 +160,12 @@ builds even if a later rebuild changes a hash.
 
 ## How the tests work
 
-Six rounds give every build each launch position and each other build as an immediate
-predecessor once within rounds. The first row in the raw archive is the header. The
-other rows follow launch order. The [driver](../scripts/bench/terminals.ts) gives each
-terminal a temporary home and config, starts its own [probe](../crates/latty-engine/examples/terminal_probe/main.rs)
-and checks the foreground application before the visual test. The probe verifies
-the PTY grid at launch and between phases. An invalid trial stops the run.
+In the six-build run, every build takes each launch position and follows each peer
+once. Each archive starts with a header and lists the trials in launch order.
+The [driver](../scripts/bench/terminals.ts) starts its [probe](../crates/latty-engine/examples/terminal_probe/main.rs)
+in a temporary home and config. The terminal has two seconds to register with macOS
+and take focus before warmup. The probe checks the grid at launch and between phases.
+The run stops on an invalid trial. A focus check never reactivates a window.
 
 ### Keys and frames
 
