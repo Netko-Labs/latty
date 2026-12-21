@@ -217,6 +217,9 @@ increment the invalid counter. Consecutive copies of an ID count once.
   to the running program from its echo reaching the compositor. For redraws it
   includes every PTY write in the producer statistics, even if no matching
   marker appeared. A long write can include time blocked by the terminal.
+  `writeInterval` measures consecutive start times. `intervalError` gives
+  their absolute difference from the target interval. This catches a writer
+  alternating short and long gaps even when its average rate is on target.
   The probe records actual starts on an absolute schedule. Subtract each
   scheduled offset, then subtract the earliest remaining timestamp. This is
   a lower bound on start lateness because even the earliest write may have

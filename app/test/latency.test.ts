@@ -52,6 +52,19 @@ test('the lower bound accounts for a late first write', () => {
   expect(result?.within60HzPeriod).toBe(36);
 });
 
+test('alternating short and long writes have a stable pace but uneven spacing', () => {
+  const { report, trial } = sample();
+  const fast = trial.cases.fast.data;
+  const first = fast.starts[0] ?? 0;
+  fast.starts = fast.starts.map((_, i) => first + (i * 1000) / 120 + (i % 2) * 2);
+  fast.sent = fast.starts.map((start) => start + 1);
+  trial.display.events = trial.display.events.filter(([id]) => id !== fast.first + 2);
+  const result = latencyReport(report).launches[0]?.fast;
+  expect(result?.writeInterval.p95Ms).toBeCloseTo(1000 / 120 + 2);
+  expect(result?.intervalError.medianMs).toBeCloseTo(2);
+  expect(result?.intervalError.maxMs).toBeCloseTo(2);
+});
+
 test('incomplete and unfocused experiments cannot be used for timing', () => {
   const { trial, report } = sample();
   expect(() => latencyReport({ ...report, rounds: 2 })).toThrow('Incomplete');
