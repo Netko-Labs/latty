@@ -5,6 +5,7 @@ import { object, positive } from './validate.ts';
 
 export const rate = 120;
 export const writes = 10 * rate;
+export const twoFramesMs = 2000 / rate;
 const red = '#f62020';
 
 function marker(id: number) {

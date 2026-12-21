@@ -45,8 +45,8 @@ test('the interactive evidence is generated from all the completed benchmark lau
         expect(markers).toHaveLength((index === 0 ? 180 : 120) * runs);
         const observed = markers.filter((ms) => ms !== null);
         expect(observed.length).toBe(stream.observed);
-        expect(observed.filter((ms) => ms * 60 <= 1000).length).toBe(stream.within);
-        expect(observed.filter((ms) => ms * 120 <= 1000).length).toBe(stream.first);
+        expect(observed.filter((ms) => ms <= 1000 / 60).length).toBe(stream.within);
+        expect(observed.filter((ms) => ms <= 1000 / 120).length).toBe(stream.first);
         const gaps = stream.runs.flatMap((row) =>
           row
             .map((ms) => (ms === null ? 'x' : ' '))

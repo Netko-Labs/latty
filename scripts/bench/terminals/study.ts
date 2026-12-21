@@ -94,7 +94,7 @@ function build(id: Program, trials: Dict[], metrics: Record<string, Metric>, det
       first:
         key === 'fast'
           ? count('OneFrameWithin')
-          : runs.flat().filter((ms) => ms !== null && ms * 120 <= 1000).length,
+          : runs.flat().filter((ms) => ms !== null && ms <= 1000 / 120).length,
     };
   }
   return {

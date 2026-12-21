@@ -27,9 +27,14 @@ marker counts against both delivery and the percentage within 16.67 ms.
 | 2 | Starting | 4800 | 77.6% | 15.05 | 18.28 | 375.5 | 1827 | 619 | 0 |
 | 2 | Updated | 4800 | 92.6% | 14.53 | 17.28 | 348.1 | 1060 | 683 | 2 |
 | 3 | Starting | 4790 | 57.1% | 14.30 | 33.41 | 365.7 | 1824 | 739 | 0 |
-| 3 | Updated | 4773 | 43.7% | 16.94 | 32.24 | 378.5 | 1062 | 686 | 22 |
+| 3 | Updated | 4773 | 43.8% | 16.94 | 32.24 | 378.5 | 1062 | 686 | 22 |
 | All | Starting | 14390 | 72.2% | 15.09 | 31.78 | 362.8 | 1826 | 645 | 0 |
 | All | Updated | 14373 | 74.9% | 14.94 | 27.58 | 368.2 | 1061 | 689 | 24 |
+
+The [inclusive deadline](latency-method.md#checking-the-excluded-launches)
+counts two exact ties missed by the original summary, one per build.
+In the third set the updated host met the deadline for 2,100 of
+4,800 writes. Both overall percentages are unchanged at this precision.
 
 The first set showed all 4,800 IDs on each build. Host CPU rose
 9.1% on that set even though the new build executed 42% fewer
