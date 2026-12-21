@@ -119,7 +119,7 @@ See the [definitions](row-groups.md#how-long-the-terminal-held-every-update).
 ### Other costs
 
 The table shows median key-to-visible delay
-at rest and during 60 Hz output. The last three columns cover full
+at rest and during bursts of output. The last three columns cover full
 screen writes at 60 Hz, with 6,400 scheduled IDs per build and grid.
 All times are in ms.
 

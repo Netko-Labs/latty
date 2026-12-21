@@ -23,6 +23,25 @@ test('the two halves of a key and its complete round trip use the same event', (
   expect(run?.idleKey.postToProgram.medianMs).toBe(10);
   expect(run?.busyKey.programToWindow.medianMs).toBe(20);
   expect(run?.busyKey.postToWindow.medianMs).toBe(30);
+  expect(run?.busyKey.background).toBeNull();
+});
+
+test('the busy phase records actual repaint spacing, including bursts around keys', () => {
+  const { trial, report } = sample();
+  const data = trial.cases.busy.data;
+  const starts = [780, 796, 814, 895, 896];
+  Object.assign(data, { background: starts.length, backgroundStarts: starts });
+  const result = latencyReport(report).launches[0]?.busyKey.background;
+  expect(result?.writes).toBe(5);
+  expect(result?.interval.medianMs).toBe(17);
+  expect(result?.interval.maxMs).toBe(81);
+  expect(result?.intervalError.maxMs).toBeCloseTo(81 - 1000 / 60);
+  starts[4] = 895;
+  expect(() => latencyReport(report)).toThrow('Out-of-order background writes');
+  starts[4] = 1500;
+  expect(() => latencyReport(report)).toThrow('during the busy phase');
+  starts.pop();
+  expect(() => latencyReport(report)).toThrow('Missing or extra samples');
 });
 
 test('a write without a matching marker still contributes to the producer timings', () => {

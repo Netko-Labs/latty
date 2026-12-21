@@ -31,8 +31,8 @@ pub(super) struct Marker {
     bits: usize,
 }
 
-// Rust's poll rounds up to the next millisecond. Use absolute deadlines so
-// delays in one update do not shift the rest of the stream.
+// Use absolute deadlines so delays in one update do not shift the rest
+// of the stream.
 fn next(start: Instant, frame: usize, hz: u64) -> Instant {
     start + Duration::from_nanos(frame as u64 * 1_000_000_000 / hz)
 }
@@ -100,6 +100,7 @@ impl Marker {
         let mut received = Vec::with_capacity(count as usize);
         let mut sent = Vec::with_capacity(count as usize);
         let mut step = 0;
+        let mut background_starts = Vec::new();
         let start = Instant::now();
         let deadline = start + Duration::from_secs(18);
         let mut repaint = start;
@@ -111,6 +112,7 @@ impl Marker {
                 }
                 if busy && Instant::now() >= repaint {
                     let output = screen(step, tty.cols, tty.rows, row);
+                    background_starts.push(ticks());
                     tty.send(output.as_bytes())?;
                     step += 1;
                     repaint = next(start, step, 60);
@@ -128,7 +130,10 @@ impl Marker {
             }
         }
         sleep(Duration::from_millis(140));
-        Ok(json!({"first":first,"received":received,"sent":sent,"background":step}))
+        Ok(json!({
+            "first": first, "received": received, "sent": sent,
+            "background": step, "backgroundStarts": background_starts,
+        }))
     }
 
     fn packet(&self, tty: &Session, phase: &str, index: usize, id: u16) -> String {

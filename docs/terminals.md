@@ -44,7 +44,7 @@ at 60 Hz. At 120 Hz the median delay was 16.8 ms. See also the
 Times are median / p95 in ms over 180 keys per build and condition. The last two
 columns split the idle path at PTY receipt. Percentiles of the two stages do not add up.
 
-| Terminal | Idle | With 60 Hz output | Key to PTY | PTY to compositor |
+| Terminal | Idle | With output bursts | Key to PTY | PTY to compositor |
 | --- | ---: | ---: | ---: | ---: |
 | Latty | 11.1 / 20.1 | 13.1 / 17.0 | 1.9 / 4.3 | 9.3 / 15.2 |
 | Latty before | 46.5 / 52.7 | 48.3 / 53.7 | 1.9 / 4.5 | 44.2 / 50.0 |
@@ -181,9 +181,9 @@ increment the invalid counter. Consecutive copies of an ID count once.
   47 and 87 ms. The raw PTY records receipt, writes a new marker and records write
   completion. The endpoint is the first matching [compositor display time](https://developer.apple.com/documentation/screencapturekit/scstreamframeinfo/displaytime)
   on the same Mach clock. The observer arrival time provides an ordering check.
-  There are 30 keys at rest and 30 with continuing 60 Hz output per run. The program
-  rewrites the rest of the screen until the last busy key arrives. Slower responses
-  extend that phase. Missing acknowledgments, focus loss and clock reversals fail it.
+  We post 30 idle and 30 busy keys. The probe now records the spacing of 60 Hz writes.
+  The older probe here blocked between keys on macOS and sent writes in bursts.
+  Missing acknowledgments, focus loss and clock reversals fail the visual test.
 - **Redraws** use prebuilt packets and absolute deadlines. The probe writes 120
   single-row changes and 120 full-screen changes at 60 Hz, then 180 full screens
   at 120 Hz. Every packet ends with a marker. Delay runs from write start to the

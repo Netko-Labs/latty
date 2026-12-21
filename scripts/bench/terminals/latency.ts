@@ -50,11 +50,21 @@ function launch(raw: unknown) {
       startsOverPeriod: late.filter((delay) => delay * hz > 1000).length,
     };
   }
+  const intervals = series.busyBackgroundIntervalMs;
   return {
     program: trial.program,
     round: trial.round,
     idleKey: typing('keys'),
-    busyKey: typing('busy'),
+    busyKey: {
+      ...typing('busy'),
+      background: intervals
+        ? {
+            writes: intervals.length + 1,
+            interval: timing(intervals),
+            intervalError: timing(intervals.map((gap) => Math.abs(gap - 1000 / 60))),
+          }
+        : null,
+    },
     screen: redraw('screen'),
     fast: redraw('fast'),
   };

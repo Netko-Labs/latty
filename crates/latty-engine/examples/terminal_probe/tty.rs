@@ -1,7 +1,7 @@
 //! A private PTY owned by the benchmark. Do not log incoming bytes.
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::time::{Duration, Instant};
 
 pub(super) struct Session {
@@ -9,6 +9,52 @@ pub(super) struct Session {
     saved: libc::termios,
     pub(super) cols: usize,
     pub(super) rows: usize,
+}
+
+// On macOS poll can report POLLNVAL immediately for /dev/tty even
+// though it is open. Reading on that result would block until the next
+// key and starve the timed screen updates. Wait on the controlling
+// terminal directly and retry interruptions against the same deadline.
+fn readable(tty: BorrowedFd<'_>, until: Instant) -> io::Result<bool> {
+    let fd = tty.as_raw_fd();
+    if fd as usize >= libc::FD_SETSIZE {
+        return Err(io::Error::other("TTY descriptor exceeds FD_SETSIZE"));
+    }
+    loop {
+        let wait = until.saturating_duration_since(Instant::now());
+        if wait.is_zero() {
+            return Ok(false);
+        }
+        let timeout = libc::timespec {
+            tv_sec: wait.as_secs() as libc::time_t,
+            tv_nsec: wait.subsec_nanos() as libc::c_long,
+        };
+        // SAFETY: fd_set is a bitset. The borrowed descriptor is valid
+        // and in range. The bitset and timeout live through pselect.
+        // We request only read readiness and leave the signal mask alone.
+        let ready = unsafe {
+            let mut reads = std::mem::zeroed::<libc::fd_set>();
+            libc::FD_SET(fd, &mut reads);
+            libc::pselect(
+                fd + 1,
+                &mut reads,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &timeout,
+                std::ptr::null(),
+            )
+        };
+        if ready > 0 {
+            return Ok(true);
+        }
+        if ready == 0 {
+            continue;
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
 }
 
 impl Session {
@@ -72,35 +118,14 @@ impl Session {
     }
 
     pub(super) fn receive(&mut self, bytes: &mut [u8], until: Instant) -> io::Result<usize> {
-        loop {
-            let mut fds = libc::pollfd {
-                fd: self.tty.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let ms = until
-                .saturating_duration_since(Instant::now())
-                .as_micros()
-                .div_ceil(1000);
-            if ms == 0 {
-                return Ok(0);
-            }
-            // SAFETY: one initialized descriptor remains valid during the call.
-            let result = unsafe { libc::poll(&mut fds, 1, ms.min(5000) as i32) };
-            if result == 0 {
-                return Ok(0);
-            }
-            if result > 0 {
-                return match self.tty.read(bytes) {
-                    Ok(0) => Err(io::Error::other("PTY closed")),
-                    n => n,
-                };
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::Interrupted {
-                return Err(error);
+        while readable(self.tty.as_fd(), until)? {
+            match self.tty.read(bytes) {
+                Ok(0) => return Err(io::Error::other("PTY closed")),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                result => return result,
             }
         }
+        Ok(0)
     }
 
     pub(super) fn key(&mut self, until: Instant) -> io::Result<bool> {
@@ -142,5 +167,85 @@ impl Drop for Session {
         let _ = self.send(b"\x1b[0m\x1b[?1049l\x1b[?25h");
         // SAFETY: the saved termios came from the same, still-open PTY.
         unsafe { libc::tcsetattr(self.tty.as_raw_fd(), libc::TCSANOW, &self.saved) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixStream;
+
+    #[test]
+    fn a_quiet_reader_reaches_its_deadline_and_a_pending_key_wakes_it() -> io::Result<()> {
+        let (reader, mut peer) = UnixStream::pair()?;
+        let until = Instant::now() + Duration::from_millis(3);
+        assert!(!readable(reader.as_fd(), until)?);
+        assert!(Instant::now() >= until);
+        peer.write_all(b"a")?;
+        assert!(!readable(reader.as_fd(), until)?);
+        assert!(readable(
+            reader.as_fd(),
+            Instant::now() + Duration::from_secs(1)
+        )?);
+        Ok(())
+    }
+
+    // On macOS even the slave descriptor can pass a poll test while
+    // /dev/tty returns POLLNVAL. Give just this child a controlling PTY
+    // so the test exercises the same path as a foreground program.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_controlling_tty_times_out_between_keys() -> io::Result<()> {
+        use std::os::{fd::FromRawFd, unix::process::CommandExt};
+        use std::process::Command;
+
+        const CHILD: &str = "LATTY_TEST_CONTROLLING_TTY";
+        if std::env::var_os(CHILD).is_some() {
+            let tty = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
+            let until = Instant::now() + Duration::from_millis(8);
+            assert!(!readable(tty.as_fd(), until)?);
+            println!("repaint deadline reached");
+            return Ok(());
+        }
+
+        let (mut master, mut slave) = (-1, -1);
+        // SAFETY: openpty writes two fresh descriptors to distinct
+        // outputs. On success each is transferred to exactly one File.
+        let (_master, slave) = unsafe {
+            if libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            (File::from_raw_fd(master), File::from_raw_fd(slave))
+        };
+        let mut child = Command::new(std::env::current_exe()?);
+        child
+            .args([
+                "--exact",
+                "tty::tests::the_controlling_tty_times_out_between_keys",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stdin(slave);
+        // SAFETY: the child only creates a session and attaches its
+        // private stdin as the controlling terminal before exec.
+        unsafe {
+            child.pre_exec(|| {
+                if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY.into(), 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let output = child.output()?;
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("repaint deadline reached"));
+        Ok(())
     }
 }
