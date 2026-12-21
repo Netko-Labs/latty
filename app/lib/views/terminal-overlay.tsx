@@ -4,7 +4,7 @@
  * tabs' menu under the strip's count. A question is answered before any menu.
  */
 
-import { ConfirmSheet, MENU_SEPARATOR, PopupMenu } from '@dashi/ui';
+import { ConfirmSheet, MENU_SEPARATOR, PopupMenu } from '@dashios/ui';
 import type { ReactNode } from 'react';
 import { chordLabel } from '../../platform/index.ts';
 import { closeCopy } from '../closing.ts';

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { hostTextAntialiasing, setAppearanceSource, TextSelectionLook } from '@dashi/ui';
+import { hostTextAntialiasing, setAppearanceSource, TextSelectionLook } from '@dashios/ui';
 import { render, spawnNativeHost } from '@mirinjs/metal';
 import type { ReactElement } from 'react';
 import { paths } from '../launch.ts';

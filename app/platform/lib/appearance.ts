@@ -1,4 +1,4 @@
-import type { AppearanceSource } from '@dashi/ui';
+import type { AppearanceSource } from '@dashios/ui';
 import type { NativeTransport } from '@mirinjs/metal';
 
 /** Dark Mode as the window's platform says it. */

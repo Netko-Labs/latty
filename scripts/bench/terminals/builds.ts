@@ -11,7 +11,7 @@ export async function digest(path: string) {
 export async function driver(entry: string) {
   const app = dirname(entry);
   const metal = dirname(Bun.resolveSync('@mirinjs/metal', app));
-  const ui = dirname(Bun.resolveSync('@dashi/ui', app));
+  const ui = dirname(Bun.resolveSync('@dashios/ui', app));
   const sha = new Bun.CryptoHasher('sha256');
   for (const [dir, pattern] of [
     [app, '*.{ts,tsx}'],

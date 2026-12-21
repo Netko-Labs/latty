@@ -1,4 +1,4 @@
-import { SPACE } from '@dashi/ui';
+import { SPACE } from '@dashios/ui';
 
 /** The ground's room left and right of the grid (the left holds the commands' marks), and above and below. */
 export const MARGIN = SPACE.inset;

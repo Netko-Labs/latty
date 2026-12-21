@@ -1,5 +1,5 @@
 /** Terminal-specific controls in the window bar. */
-import { ToolbarButton } from '@dashi/ui';
+import { ToolbarButton } from '@dashios/ui';
 import { headline, stateLabel } from '../activity.ts';
 import { activeTab, type Tabs } from '../tabs.ts';
 

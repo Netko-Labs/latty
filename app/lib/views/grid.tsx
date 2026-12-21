@@ -13,7 +13,7 @@
  * Grid chrome, rows and cursor subscribe to their parts of the screen independently.
  */
 
-import { SPACE, useColors, useDark } from '@dashi/ui';
+import { SPACE, useColors, useDark } from '@dashios/ui';
 import { type Bounds, type KeyDownInfo, type PointerInfo, View } from '@mirinjs/metal';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type MouseInput, MouseRoute } from '../mouse.ts';

@@ -14,8 +14,8 @@
     "start": "NODE_ENV=production bun app/main.tsx"
   },
   "dependencies": {
-    "@dashi/ui": "file:../dashiOS/packages/dashi-ui",
-    "@mirinjs/metal": "file:../mirin/packages/mirin-metal",
+    "@dashios/ui": "file:../dashiOS/packages/ui",
+    "@mirinjs/metal": "file:../mirin/packages/metal",
     "react": "^19.2.0"
   },
   "devDependencies": {
@@ -26,6 +26,7 @@
   },
   "packageManager": "bun@1.5.0",
   "overrides": {
-    "@mirinjs/metal": "file:../mirin/packages/mirin-metal"
+    "@mirinjs/metal": "file:../mirin/packages/metal",
+    "@mirinjs/metal-ui": "file:../mirin/packages/metal-ui"
   }
 }

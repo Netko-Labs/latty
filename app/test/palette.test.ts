@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { RISTRETTO, RISTRETTO_TERMINAL } from '@dashi/ui';
+import { RISTRETTO, RISTRETTO_TERMINAL } from '@dashios/ui';
 import { closeCopy, stillRunning } from '../lib/closing.ts';
 import { type KeyAction, keymapFor } from '../lib/keymap.ts';
 import { type TerminalMenuContext, terminalMenus } from '../lib/menus.ts';

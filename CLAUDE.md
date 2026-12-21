@@ -6,7 +6,7 @@ A terminal for macOS and Linux, and Dashi's Terminal. Read `README.md` for how t
 ## Constraints
 
 - **Nothing here needs a Dashi session.** Detect what Dashi offers at run time (`app/platform`,
-  `flavor()`) and fall back without it. The components are `@dashi/ui`'s, a library with no Dashi
+  `flavor()`) and fall back without it. The components are `@dashios/ui`'s, a library with no Dashi
   runtime in it, until Latty has a look of its own.
 - **The app asks its platform through `app/platform/index.ts` only**: the window, the clipboard, the
   menus, the keys. Keys are `app/lib/keymap.ts`'s, one table per platform; on Linux a key with Ctrl

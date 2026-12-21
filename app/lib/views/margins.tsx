@@ -1,4 +1,4 @@
-import { OPACITY, pill, SPACE } from '@dashi/ui';
+import { OPACITY, pill, SPACE } from '@dashios/ui';
 import { View } from '@mirinjs/metal';
 import type { Screen } from '../screen.ts';
 import { GRID_TOP, MARGIN } from './grid-measures.ts';
