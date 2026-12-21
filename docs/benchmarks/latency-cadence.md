@@ -87,6 +87,29 @@ and on the default grid from 235.6 to 269.8 ms/s. The CPU benefit
 varied by workload. A change in the processor's operating frequency
 or the cores used can affect CPU time.
 
+## Repeating the CPU measurement
+
+We reversed the starting order and ran eight pairs on the [wide
+grid](latency-cpu-link-wide-2026-12-21.ndjson) and eight at the
+[default size](latency-cpu-link-small-2026-12-21.ndjson) with capture
+off for the entire launch. The same two hosts received the same number
+of bytes. CPU is in ms/s. The last three columns give host instructions
+in millions/s, app RSS in MiB and physical footprint in MiB at 120 Hz.
+
+| Grid | Build | App 60 | App 120 | Host 120 | Host M inst/s | RSS | Footprint |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 172 × 43 | Previous | 240.7 | 472.7 | 238.0 | 1103.3 | 165.3 | 212.8 |
+| 172 × 43 | Updated | 240.8 | 464.9 | 231.1 | 1106.4 | 166.9 | 218.4 |
+| 93 × 23 | Previous | 237.9 | 431.6 | 274.6 | 478.2 | 153.1 | 164.4 |
+| 93 × 23 | Updated | 230.2 | 399.5 | 254.2 | 479.8 | 153.6 | 167.4 |
+
+At 120 Hz, app CPU fell in five wide and six default pairs. The
+median fell by 1.6% and 7.4%, a smaller change than in the first
+comparison. At 60 Hz the wide median barely changed. The updated
+build had a higher physical footprint in 15 of 16 pairs. This test
+isolates the display link change. The [full-app figures](latency.md#repeating-the-cpu-measurements)
+compare the original and updated stacks.
+
 ## Counting native callbacks
 
 We added timing hooks in temporary builds for three more pairs on
@@ -234,7 +257,7 @@ p95 in nine of twelve pairs at 120 Hz. We left all three out.
 
 ## Reproduce the display link comparison
 
-Use the [desktop instructions](latency.md#repeat-a-comparison) with
+Use the [desktop instructions](latency-method.md#repeat-a-comparison) with
 the updated driver and engine on both sides. Use four rounds and
 `--busy-hz=both` with Latty's probe at `0622d42`. The previous
 host was built at Mirin `d9a50f21`, SHA-256 prefix `3091fb851ac3`.
