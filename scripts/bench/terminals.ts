@@ -31,6 +31,7 @@ const { values } = parseArgs({
     visual: { type: 'boolean' },
     'visual-only': { type: 'boolean' },
     'long-visual': { type: 'boolean' },
+    'busy-hz': { type: 'string' },
     cols: { type: 'string', default: '93' },
     rows: { type: 'string', default: '23' },
   },
@@ -56,14 +57,17 @@ if (
   rows > 160
 )
   throw new Error('Expected 1-24 rounds and an 80×16 to 512×160 grid');
+const visual = values.visual || values['visual-only'] || values['long-visual'];
+const background = values['busy-hz'];
+if (background !== undefined && (!visual || !['60', '120'].includes(background)))
+  throw new Error('Use --busy-hz=60 or --busy-hz=120 with a visual run');
+if (values['long-visual'] && values.quick) throw new Error('--long-visual needs full samples');
+if (values.steady && values.quick) throw new Error('--steady needs full samples');
 if (!existsSync(PROBE))
   throw new Error('Run cargo build --locked --release --example terminal_probe');
 const names = values.terminals.split(',').map(program);
 if (new Set(names).size !== names.length) throw new Error('Specify each terminal once');
 const binaries = new Map(names.map((name) => [name, binary(name, resolve(values.apps))]));
-const visual = values.visual || values['visual-only'] || values['long-visual'];
-if (values['long-visual'] && values.quick) throw new Error('--long-visual needs full samples');
-if (values.steady && values.quick) throw new Error('--steady needs full samples');
 const steadyOnly = values.steady && !visual;
 const mode = [
   values.steady ? 'steady load120' : '',
@@ -71,6 +75,7 @@ const mode = [
   values.quick ? 'quick' : '',
   values['visual-only'] || steadyOnly ? '' : 'parser',
   values['long-visual'] ? 'long-visual' : visual ? 'visual' : '',
+  background === '120' ? 'busy120' : '',
 ]
   .filter(Boolean)
   .join(' ');

@@ -36,6 +36,11 @@ export function scheduledFrames(mode: string) {
   return mode.includes('quick') ? 24 : 120;
 }
 
+/** Earlier probes always targeted 60 Hz and may have recorded just a count. */
+export function backgroundHz(mode: string) {
+  return mode.split(' ').includes('busy120') ? 120 : 60;
+}
+
 /** Aligned to the original writes so a missed marker never moves a later
  * update into its slot. Collect only when building the interactive report. */
 export type Traces = Partial<Record<'fast' | 'screen', (number | null)[]>>;

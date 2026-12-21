@@ -1,7 +1,7 @@
 /** Audit the producer, key round trip and compositor delays of each launch.
  * Reuse a completed desktop capture. No key posting or window access here. */
 import { readReport } from './archive.ts';
-import { type Traces, visualSeries } from './markers.ts';
+import { backgroundHz, type Traces, visualSeries } from './markers.ts';
 import { median, p95, summarize } from './metrics.ts';
 import { numbers, object, positive } from './validate.ts';
 
@@ -9,7 +9,7 @@ function timing(values: number[] = []) {
   return { medianMs: median(values), p95Ms: p95(values), maxMs: Math.max(...values) };
 }
 
-function launch(raw: unknown) {
+function launch(raw: unknown, hz: number) {
   const trial = object(raw);
   const ms = positive(object(trial.display).ratio) / 1e6;
   const traces: Traces = {};
@@ -59,9 +59,10 @@ function launch(raw: unknown) {
       ...typing('busy'),
       background: intervals
         ? {
+            hz,
             writes: intervals.length + 1,
             interval: timing(intervals),
-            intervalError: timing(intervals.map((gap) => Math.abs(gap - 1000 / 60))),
+            intervalError: timing(intervals.map((gap) => Math.abs(gap - 1000 / hz))),
           }
         : null,
     },
@@ -76,7 +77,7 @@ export function latencyReport(report: unknown) {
   const { trials, mode, cols, rows } = object(report);
   if (!Array.isArray(trials) || typeof mode !== 'string' || !mode.includes('visual'))
     throw new Error('Expected a completed visual benchmark');
-  return { cols, rows, launches: trials.map(launch) };
+  return { cols, rows, launches: trials.map((trial) => launch(trial, backgroundHz(mode))) };
 }
 
 if (import.meta.main) {

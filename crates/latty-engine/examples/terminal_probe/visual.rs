@@ -91,9 +91,18 @@ impl Marker {
         value
     }
 
-    pub(super) fn keys(&self, tty: &mut Session, count: u16, busy: bool) -> io::Result<Value> {
+    pub(super) fn keys(
+        &self,
+        tty: &mut Session,
+        count: u16,
+        background_hz: Option<u64>,
+    ) -> io::Result<Value> {
         let row = tty.rows.div_ceil(2);
-        let first = if busy { count + 2 } else { 1 };
+        let first = if background_hz.is_some() {
+            count + 2
+        } else {
+            1
+        };
         let prompts: Vec<_> = (first..first + count)
             .map(|id| self.encode(id, tty.cols, row))
             .collect();
@@ -110,14 +119,16 @@ impl Marker {
                 if Instant::now() >= deadline {
                     return Err(io::Error::other("No targeted key event"));
                 }
-                if busy && Instant::now() >= repaint {
+                if let Some(hz) = background_hz
+                    && Instant::now() >= repaint
+                {
                     let output = screen(step, tty.cols, tty.rows, row);
                     background_starts.push(ticks());
                     tty.send(output.as_bytes())?;
                     step += 1;
-                    repaint = next(start, step, 60);
+                    repaint = next(start, step, hz);
                 }
-                if tty.key(if busy {
+                if tty.key(if background_hz.is_some() {
                     repaint.min(deadline)
                 } else {
                     deadline
@@ -132,6 +143,7 @@ impl Marker {
         sleep(Duration::from_millis(140));
         Ok(json!({
             "first": first, "received": received, "sent": sent,
+            "backgroundHz": background_hz,
             "background": step, "backgroundStarts": background_starts,
         }))
     }

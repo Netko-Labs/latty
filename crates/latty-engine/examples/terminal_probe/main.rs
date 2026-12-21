@@ -127,9 +127,12 @@ fn run(dir: &Path) -> io::Result<()> {
             }
             "keys" => {
                 tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
-                marker.keys(&mut tty, count, false)?
+                marker.keys(&mut tty, count, None)?
             }
-            "busy" => marker.keys(&mut tty, count, true)?,
+            "busy" => {
+                let hz = if mode.contains("busy120") { 120 } else { 60 };
+                marker.keys(&mut tty, count, Some(hz))?
+            }
             "rows" | "screen" | "fast" => marker.paced(&mut tty, count, phase)?,
             _ => unreachable!("fixed phases"),
         };
