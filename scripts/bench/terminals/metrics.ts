@@ -2,7 +2,7 @@
  * establishes parser progress. Only observed IDs count as window updates. */
 
 import { readReport } from './archive.ts';
-import { scheduledFrames, visualSeries } from './markers.ts';
+import { backgroundHz, scheduledFrames, visualSeries } from './markers.ts';
 import { order, type Program, program as parseName } from './programs.ts';
 import { resourceSeries } from './usage.ts';
 import { numbers, object, positive } from './validate.ts';
@@ -132,6 +132,12 @@ export function checkedMeasurements(item: unknown, { mode, cols, rows }: Setting
     !t.version
   )
     throw new Error('Configuration changed between runs');
+  if (cases.keys || backgroundHz(mode) === 120) {
+    const data = object(object(cases.busy).data);
+    const hz = data.backgroundHz === undefined ? 60 : data.backgroundHz;
+    if (hz !== backgroundHz(mode) || (hz === 120 && data.backgroundStarts === undefined))
+      throw new Error('Unexpected busy key background rate or missing timestamps');
+  }
   const values = measurements(t);
   if (detailed !== !!values.endFootprintMiB?.length)
     throw new Error('Missing or unexpected process counters');

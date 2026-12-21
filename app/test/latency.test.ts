@@ -32,6 +32,7 @@ test('the busy phase records actual repaint spacing, including bursts around key
   const starts = [780, 796, 814, 895, 896];
   Object.assign(data, { background: starts.length, backgroundStarts: starts });
   const result = latencyReport(report).launches[0]?.busyKey.background;
+  expect(result?.hz).toBe(60);
   expect(result?.writes).toBe(5);
   expect(result?.interval.medianMs).toBe(17);
   expect(result?.interval.maxMs).toBe(81);
@@ -42,6 +43,22 @@ test('the busy phase records actual repaint spacing, including bursts around key
   expect(() => latencyReport(report)).toThrow('during the busy phase');
   starts.pop();
   expect(() => latencyReport(report)).toThrow('Missing or extra samples');
+});
+
+test('typing at 120 Hz verifies the probe and measures jitter against the shorter interval', () => {
+  const { trial, report } = sample();
+  const data = trial.cases.busy.data;
+  report.mode = 'quick visual busy120';
+  expect(() => latencyReport(report)).toThrow('background rate');
+  Object.assign(data, { backgroundHz: 120 });
+  expect(() => latencyReport(report)).toThrow('missing timestamps');
+  Object.assign(data, { background: 3, backgroundStarts: [780, 788, 797] });
+  const result = latencyReport(report).launches[0]?.busyKey.background;
+  expect(result?.hz).toBe(120);
+  expect(result?.interval.medianMs).toBe(8.5);
+  expect(result?.intervalError.maxMs).toBeCloseTo(9 - 1000 / 120);
+  report.mode = 'quick visual';
+  expect(() => latencyReport(report)).toThrow('background rate');
 });
 
 test('a write without a matching marker still contributes to the producer timings', () => {

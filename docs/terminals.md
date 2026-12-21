@@ -181,7 +181,7 @@ increment the invalid counter. Consecutive copies of an ID count once.
   47 and 87 ms. The raw PTY records receipt, writes a new marker and records write
   completion. The endpoint is the first matching [compositor display time](https://developer.apple.com/documentation/screencapturekit/scstreamframeinfo/displaytime)
   on the same Mach clock. The observer arrival time provides an ordering check.
-  We post 30 idle and 30 busy keys. The probe now records the spacing of 60 Hz writes.
+  We post 30 idle and 30 busy keys. The probe times writes at 60 Hz or `--busy-hz=120`.
   The older probe here blocked between keys on macOS and sent writes in bursts.
   Missing acknowledgments, focus loss and clock reversals fail the visual test.
 - **Redraws** use prebuilt packets and absolute deadlines. The probe writes 120

@@ -3,7 +3,7 @@
  * Use the same input for each ranking. The capture-free CPU phase and
  * the observed 120 Hz phase measure different work. */
 import { readReport } from './archive.ts';
-import { indexOfTimes, scheduledFrames } from './markers.ts';
+import { backgroundHz, indexOfTimes, scheduledFrames } from './markers.ts';
 import { headline, type Metric, median, p95, summarize } from './metrics.ts';
 import { object, positive } from './validate.ts';
 
@@ -131,7 +131,7 @@ export function ranking(input: unknown, by = 'visible') {
     if (values[i - 1]?.[by] !== row[by]) place = i + 1;
     return { place, ...row };
   });
-  return { cols, rows, rounds, sent, hz, metric: axes[by], results };
+  return { cols, rows, rounds, sent, hz, busyHz: backgroundHz(mode), metric: axes[by], results };
 }
 
 if (import.meta.main) {
@@ -158,7 +158,7 @@ if (import.meta.main) {
         ? {}
         : { 'full blocks': `${row.complete}/${sent / 120}`, longest: row.longest }),
       'key ms': row.key.toFixed(2),
-      'busy ms': row.busy.toFixed(2),
+      [`busy ${report.busyHz} Hz ms`]: row.busy.toFixed(2),
       'CPU ms/s': row.cpu.toFixed(1),
       'RSS MiB': row.rss.toFixed(1),
     })),
