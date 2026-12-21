@@ -13,6 +13,8 @@ test('a skipped ID counts against both delivered rate and the two-frame deadline
   const report = ranking(data);
   expect(report.sent).toBe(1080);
   expect(report.hz).toBe(120);
+  expect(report.busyHz).toBe(60);
+  expect(() => ranking(data, 'busy120')).toThrow('120 Hz typing');
   expect(report.results[0]).toMatchObject({ program: 'rio', seen: 1058, place: 1 });
   const latty = report.results.find((row) => row.program === 'aot');
   expect(latty?.seen).toBe(1016);

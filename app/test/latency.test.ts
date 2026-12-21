@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test';
 import { latencyReport } from '../../scripts/bench/terminals/latency.ts';
 import { visual } from './support/visual.ts';
 
-function sample() {
+function sample(both = false) {
   const grid = { cols: 93, rows: 23 };
-  const trial = { ...visual(), ...grid, program: 'latty', version: 'v1', round: 1 };
+  const trial = { ...visual(6, 24, both), ...grid, program: 'latty', version: 'v1', round: 1 };
   const report = {
     ...grid,
     protocol: 1,
-    mode: 'quick visual',
+    mode: both ? 'quick visual busy-both' : 'quick visual',
     names: ['latty'],
     rounds: 1,
     finish: 'done',
@@ -72,6 +72,39 @@ test('a write without a matching marker still contributes to the producer timing
   expect(result?.writesOverPeriod).toBe(1);
   expect(result?.writeDuration.maxMs).toBe(12);
   expect(result?.writeToWindow.medianMs).toBe(20);
+});
+
+test('each load has its own calibration, input clock and PTY receipts in a shared launch', () => {
+  const { trial, report } = sample(true);
+  const fast = trial.cases.busy120;
+  if (!fast) throw new Error('Missing 120 Hz key trace');
+  Object.assign(trial.cases.busy.data, {
+    backgroundHz: 60,
+    background: 3,
+    backgroundStarts: [780, 796, 814],
+  });
+  Object.assign(fast.data, {
+    backgroundHz: 120,
+    background: 3,
+    backgroundStarts: [1480, 1488, 1496],
+  });
+  for (const pair of trial.display.keys) {
+    if (pair[0] && pair[0] > 14 && pair[1]) pair[1] -= 5;
+  }
+  const run = latencyReport(report).launches[0];
+  expect(run?.busyKey.background?.interval.medianMs).toBe(17);
+  expect(run?.busy120Key?.background?.interval.medianMs).toBe(8);
+  expect(run?.busyKey.postToWindow.medianMs).toBe(30);
+  expect(run?.busy120Key?.postToWindow.medianMs).toBe(35);
+  expect(run?.busy120Key?.postToProgram.medianMs).toBe(15);
+  expect(run?.fast.observed).toBe(36);
+  const mixed = { ...report, mode: 'quick visual' };
+  expect(() => latencyReport(mixed)).toThrow('Configuration changed');
+  Object.assign(fast.data, { backgroundHz: 60 });
+  expect(() => latencyReport(report)).toThrow('background rate');
+  Object.assign(fast.data, { backgroundHz: 120 });
+  trial.display.events = trial.display.events.filter(([id]) => id !== 14);
+  expect(() => latencyReport(report)).toThrow('Missing calibration');
 });
 
 test('the lower bound accounts for a late first write', () => {

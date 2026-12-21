@@ -59,8 +59,8 @@ if (
   throw new Error('Expected 1-24 rounds and an 80×16 to 512×160 grid');
 const visual = values.visual || values['visual-only'] || values['long-visual'];
 const background = values['busy-hz'];
-if (background !== undefined && (!visual || !['60', '120'].includes(background)))
-  throw new Error('Use --busy-hz=60 or --busy-hz=120 with a visual run');
+if (background !== undefined && (!visual || !['60', '120', 'both'].includes(background)))
+  throw new Error('Use --busy-hz=60, --busy-hz=120 or --busy-hz=both with a visual run');
 if (values['long-visual'] && values.quick) throw new Error('--long-visual needs full samples');
 if (values.steady && values.quick) throw new Error('--steady needs full samples');
 if (!existsSync(PROBE))
@@ -76,6 +76,7 @@ const mode = [
   values['visual-only'] || steadyOnly ? '' : 'parser',
   values['long-visual'] ? 'long-visual' : visual ? 'visual' : '',
   background === '120' ? 'busy120' : '',
+  background === 'both' ? 'busy-both' : '',
 ]
   .filter(Boolean)
   .join(' ');

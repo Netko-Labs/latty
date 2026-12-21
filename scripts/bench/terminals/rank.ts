@@ -1,5 +1,5 @@
 /** Rank one completed desktop experiment by a single measurement.
- * bun scripts/bench/terminals/rank.ts trials.ndjson [visible|within|p50|p95|gap|gap99|complete|key|busy|cpu|rss]
+ * bun scripts/bench/terminals/rank.ts trials.ndjson [visible|within|p50|p95|gap|gap99|complete|key|busy|busy120|cpu|rss]
  * Use the same input for each ranking. The capture-free CPU phase and
  * the observed 120 Hz phase measure different work. */
 import { readReport } from './archive.ts';
@@ -17,6 +17,7 @@ const axes = {
   complete: 'blocks with all 120 scheduled IDs observed',
   key: 'median idle key delay (ms)',
   busy: 'median key delay during output (ms)',
+  busy120: 'median key delay during 120 Hz output (ms)',
   cpu: 'app CPU time (ms/s)',
   rss: 'app RSS (MiB)',
 };
@@ -81,6 +82,9 @@ export function ranking(input: unknown, by = 'visible') {
   )
     throw new Error('Compare a completed visual run with --steady');
   const metrics = summarize(input);
+  const both = mode.includes('busy-both');
+  if (by === 'busy120' && !both && backgroundHz(mode) !== 120)
+    throw new Error('Use --busy-hz=120 or --busy-hz=both for 120 Hz typing');
   const frames = scheduledFrames(mode);
   const sent = (positive(rounds) * frames * 3) / 2;
   const hz = positive(object(object(trials[0]).display).hz);
@@ -118,6 +122,11 @@ export function ranking(input: unknown, by = 'visible') {
       longest: Math.max(...windows.map((w) => w.longest)),
       key: middle('keysMs'),
       busy: middle('busyMs'),
+      busy120: both
+        ? middle('busy120Ms')
+        : backgroundHz(mode) === 120
+          ? middle('busyMs')
+          : undefined,
       cpu: middle('load120CpuPerSecond'),
       rss: middle('load120MiB'),
     };
@@ -159,6 +168,9 @@ if (import.meta.main) {
         : { 'full blocks': `${row.complete}/${sent / 120}`, longest: row.longest }),
       'key ms': row.key.toFixed(2),
       [`busy ${report.busyHz} Hz ms`]: row.busy.toFixed(2),
+      ...(row.busy120 !== undefined && report.busyHz === 60
+        ? { 'busy 120 Hz ms': row.busy120.toFixed(2) }
+        : {}),
       'CPU ms/s': row.cpu.toFixed(1),
       'RSS MiB': row.rss.toFixed(1),
     })),

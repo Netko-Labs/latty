@@ -65,7 +65,8 @@ fn run(dir: &Path) -> io::Result<()> {
     } else {
         120
     };
-    let marker = visual::Marker::new(frames);
+    let both = mode.contains("busy-both");
+    let marker = visual::Marker::new(frames, both);
     let mut phases = Vec::new();
     if mode == "recovery" {
         phases.push("idle");
@@ -85,7 +86,11 @@ fn run(dir: &Path) -> io::Result<()> {
         }
     }
     if visual {
-        phases.extend(["keys", "busy", "rows", "screen", "fast"]);
+        phases.extend(["keys", "busy"]);
+        if both {
+            phases.push("busy120");
+        }
+        phases.extend(["rows", "screen", "fast"]);
     }
     let labels: Vec<_> = phases
         .iter()
@@ -127,12 +132,13 @@ fn run(dir: &Path) -> io::Result<()> {
             }
             "keys" => {
                 tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
-                marker.keys(&mut tty, count, None)?
+                marker.keys(&mut tty, count, 0, None)?
             }
             "busy" => {
                 let hz = if mode.contains("busy120") { 120 } else { 60 };
-                marker.keys(&mut tty, count, Some(hz))?
+                marker.keys(&mut tty, count, 1, Some(hz))?
             }
+            "busy120" => marker.keys(&mut tty, count, 2, Some(120))?,
             "rows" | "screen" | "fast" => marker.paced(&mut tty, count, phase)?,
             _ => unreachable!("fixed phases"),
         };

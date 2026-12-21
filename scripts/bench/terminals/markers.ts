@@ -55,16 +55,22 @@ export function visualSeries(trial: unknown, traces?: Traces): Series {
   if (raw.inactiveFrames !== 0)
     throw new Error('The terminal was not in front for every displayed marker');
   const ms = positive(raw.ratio) / 1e6;
-  const offset = 2 * n + 2;
+  const groups = object(cases).busy120 ? 3 : 2;
+  const offset = groups * (n + 1);
   const fast = (length * 3) / 2;
   const presented = indexOfTimes(raw.events, 3, offset + length * 2 + fast);
   const posted = indexOfTimes(raw.keys, 2, offset);
-  if (!presented.has(0) || !presented.has(n + 1) || posted.size !== 2 * n)
+  const keyGroups = [
+    ['keys', 1, n, 0],
+    ['busy', n + 2, n, 0],
+    ['busy120', 2 * (n + 1) + 1, n, 0],
+  ] as const;
+  const typing = keyGroups.slice(0, groups);
+  if (typing.some(([, start]) => !presented.has(start - 1)) || posted.size !== groups * n)
     throw new Error('Missing calibration markers or targeted key posts');
   const result: Series = {};
   for (const [name, start, amount, hz] of [
-    ['keys', 1, n, 0],
-    ['busy', n + 2, n, 0],
+    ...typing,
     ['rows', offset, length, 60],
     ['screen', offset + length, length, 60],
     ['fast', offset + length * 2, fast, 120],
@@ -82,7 +88,7 @@ export function visualSeries(trial: unknown, traces?: Traces): Series {
     const sent = numbers(data.sent, amount);
     // Early archives only counted repaints. An average of 60 Hz can
     // hide a burst after every key and a long gap before the next one.
-    if (name === 'busy' && data.backgroundStarts !== undefined) {
+    if ((name === 'busy' || name === 'busy120') && data.backgroundStarts !== undefined) {
       const starts = numbers(data.backgroundStarts, positive(data.background));
       if (
         starts.length < 2 ||
@@ -90,7 +96,7 @@ export function visualSeries(trial: unknown, traces?: Traces): Series {
         positive(starts.at(-1)) > positive(begins.at(-1))
       )
         throw new Error('Background writes must occur during the busy phase');
-      result.busyBackgroundIntervalMs = starts.slice(1).map((time, i) => {
+      result[`${name}BackgroundIntervalMs`] = starts.slice(1).map((time, i) => {
         const gap = time - positive(starts[i]);
         if (gap <= 0) throw new Error('Out-of-order background writes');
         return ms * gap;
