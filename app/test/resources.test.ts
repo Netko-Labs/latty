@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { checkedMeasurements } from '../../scripts/bench/terminals/metrics.ts';
 import { cost, type Usage } from '../../scripts/bench/terminals/processes.ts';
 import { counters, resourceSeries } from '../../scripts/bench/terminals/usage.ts';
 
@@ -12,6 +13,43 @@ const early =
 const late =
   '31 9999999999999999998 50515125 2097152 1048576 6291456 11 10\n32 17 80373125 4194304 3145728 5242880 94 12\n';
 const sample = (text: string) => cost(counters(group, early), counters(group, text), 10000);
+
+test('sustained output can finish at cooldown without capture or parser phases', () => {
+  const stats = sample(late);
+  const stream = (hz: number) => ({ stats, data: { hz, count: 10 * hz, ns: 10e9 } });
+  const cases = {
+    warm: stream(60),
+    steady: stream(60),
+    load120: stream(120),
+    rest: { stats: { ...stats, footprintByProcessMiB: [1, 2], elapsedMs: 5000 } },
+  };
+  const options = { mode: 'steady load120 resources', cols: 93, rows: 23 };
+  const run = {
+    ...options,
+    version: 'test',
+    program: 'ghostty',
+    processes: ['gui', 'child'],
+    count: 30,
+    readyMs: 50,
+    cases,
+  };
+  const result = checkedMeasurements(run, options);
+  expect(result.endFootprintMiB).toEqual([3]);
+  expect(result.endMiB).toEqual([6]);
+  expect(result.load120GuiCpuPerSecond?.[0]).toBeCloseTo(0.05, 8);
+  expect(result.fastMs).toBeUndefined();
+  expect(result.keysMs).toBeUndefined();
+  expect(() => checkedMeasurements({ ...run, display: {} }, options)).toThrow('without capture');
+  expect(() =>
+    checkedMeasurements({ ...run, cases: { ...cases, rest: undefined } }, options),
+  ).toThrow();
+  expect(() =>
+    checkedMeasurements({ ...run, cases: { ...cases, fast: stream(120) } }, options),
+  ).toThrow();
+  expect(() =>
+    checkedMeasurements({ ...run, count: 6 }, { ...options, mode: options.mode + ' quick' }),
+  ).toThrow();
+});
 
 test('sub-millisecond CPU, simultaneous footprints and work per process', () => {
   const stats = sample(late);

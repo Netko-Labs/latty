@@ -293,6 +293,8 @@ The `base` target recognizes `LATTY_BASE_APP` for a source entry or
 `LATTY_BASE_AOT` for a compiled driver. To compare runtimes, set
 `LATTY_PRIOR_BUN` and `LATTY_BASE_APP` and include `prior,base`. Both use
 the same reference source, `LATTY_BASE_ENGINE` and `LATTY_BASE_HOST`.
+To repeat only the foreground CPU and memory phases, use `--steady --resources`.
+This skips the parser and visual phases. End memory is measured after cooldown.
 Use `--visual --steady` for the full workload and add `--resources` only
 when it works for every program. The [chart generator](../../scripts/bench/terminals/resources.ts)
 expects both groups in this study with their original runtime versions.

@@ -1,4 +1,4 @@
-/** macOS desktop benchmark. See docs/terminals.md before using --visual.
+/** macOS desktop benchmark. See docs/terminals.md before using --steady or --visual.
  * bun scripts/bench/terminals.ts --terminals=latty,ghostty --out=/tmp/terminals.json
  */
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
@@ -63,19 +63,21 @@ if (new Set(names).size !== names.length) throw new Error('Specify each terminal
 const binaries = new Map(names.map((name) => [name, binary(name, resolve(values.apps))]));
 const visual = values.visual || values['visual-only'] || values['long-visual'];
 if (values['long-visual'] && values.quick) throw new Error('--long-visual needs full samples');
-if (values.steady && (values.quick || !visual))
-  throw new Error('--steady needs --visual or --visual-only with full samples');
+if (values.steady && values.quick) throw new Error('--steady needs full samples');
+const steadyOnly = values.steady && !visual;
 const mode = [
   values.steady ? 'steady load120' : '',
   values.resources ? 'resources' : '',
   values.quick ? 'quick' : '',
-  values['visual-only'] ? '' : 'parser',
+  values['visual-only'] || steadyOnly ? '' : 'parser',
   values['long-visual'] ? 'long-visual' : visual ? 'visual' : '',
 ]
   .filter(Boolean)
   .join(' ');
 const meter = values.resources ? buildMeter() : undefined;
-const observer = mode.includes('visual') ? buildObserver() : undefined;
+// The steady phases use the helper only for activation and focus checks.
+// Capture and key posting start at the optional keys phase in trial.ts.
+const observer = visual || steadyOnly ? buildObserver() : undefined;
 const stamp = () => new Date().toISOString();
 const builds: Record<string, unknown> = {};
 for (const { name, exe, latty, version, bounds } of binaries.values()) {
