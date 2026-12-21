@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test';
 import { readReport } from '../../scripts/bench/terminals/archive.ts';
-import { binary, replaceMeasurements } from '../../scripts/bench/terminals/cohort.ts';
-import { archives, chart, cumulative, page } from '../../scripts/bench/terminals/deadlines.ts';
-import { measurements, median, p95 } from '../../scripts/bench/terminals/metrics.ts';
+import { binary, replaceMeasurements, shared } from '../../scripts/bench/terminals/cohort.ts';
+import {
+  archives,
+  chart,
+  cumulative,
+  page,
+  previousPage,
+} from '../../scripts/bench/terminals/deadlines.ts';
+import { measurements, median, p95, summarize } from '../../scripts/bench/terminals/metrics.ts';
 import { ranking } from '../../scripts/bench/terminals/rank.ts';
 import { object } from '../../scripts/bench/terminals/validate.ts';
 
@@ -25,7 +31,7 @@ test('each experiment counts every scheduled ID and agrees with the ranking scri
   expect(replaceMeasurements(html, () => grids)).toBe(html);
   for (const [i, raw] of reports.entries()) {
     const { results, sent, rounds } = ranking(raw);
-    const group = i < 2 ? 'app' : i < 4 ? 'host' : 'terminal';
+    const group = i < 2 ? 'app' : i < 4 ? 'host' : i < 6 ? 'terminal' : 'link';
     const trials = object(raw).trials;
     if (!Array.isArray(trials)) throw new Error('No ordered trials');
     for (const row of results) {
@@ -38,6 +44,8 @@ test('each experiment counts every scheduled ID and agrees with the ranking scri
       expect(entry.load120).toBe(row.cpu);
       expect(object(entry.keys).all).toBe(30 * Number(rounds));
       expect(object(entry.busy).p50).toBe(row.busy);
+      expect(object(entry.busy120).p50).toBe(row.busy120);
+      expect(object(entry.busy120).all).toBe(30 * Number(rounds));
       expect(object(entry.screen).all).toBe(800 * Number(rounds));
       expect(object(entry.rows).all).toBe(800 * Number(rounds));
       if (!Array.isArray(fast.cdf)) throw new Error('Missing deadline counts');
@@ -54,12 +62,16 @@ test('each experiment counts every scheduled ID and agrees with the ranking scri
         const values = measurements(trial);
         expect(run.load120).toBe(values.load120CpuPerSecond?.[0]);
         expect(run.steady).toBe(values.steadyCpuPerSecond?.[0]);
-        for (const phase of ['fast', 'screen', 'rows', 'keys', 'busy']) {
+        for (const phase of ['fast', 'screen', 'rows', 'keys', 'busy', 'busy120']) {
           const delays = values[`${phase}Ms`] ?? [];
           expect(run[phase].all).toBe(Number(object(entry[phase]).all) / Number(rounds));
           expect(run[phase].shown).toBe(delays.length);
           expect(run[phase].p50).toBe(median(delays));
           expect(run[phase].p95).toBe(p95(delays));
+          if (phase === 'keys' || phase.startsWith('busy')) {
+            expect(run[phase].program).toBe(median(values[`${phase}PtyMs`] ?? []));
+            expect(run[phase].echo).toBe(median(values[`${phase}EchoMs`] ?? []));
+          }
         }
         for (const [k, n] of tally.entries()) tally[k] = n + run.fast.cdf[k];
       }
@@ -73,4 +85,63 @@ test('a host comparison rejects a second change even if both grids agree', async
   for (const host of reports.slice(2, 4)) binary(host, 'base').engine = '0'.repeat(64);
   expect(() => chart(reports)).toThrow('Inconsistent host comparison');
   expect(() => chart(reports.slice(1))).toThrow('Expected two grids');
+});
+
+test('the capture-free repeats reverse launch order with the same builds and work', async () => {
+  const repeats = { app: 'full', host: 'renderer', link: 'link' };
+  let compared = 0;
+  for (const path of archives()) {
+    const match = Object.entries(repeats).find(([key]) => path.includes(`latency-${key}-`));
+    if (!match) continue;
+    const [kind, repeat] = match;
+    const original = object(await readReport(path));
+    const filename = path.replace(`latency-${kind}-`, `latency-cpu-${repeat}-`);
+    const cpu = object(await readReport(filename));
+    expect(cpu.mode).toBe('steady load120 resources');
+    expect(cpu.rounds).toBe(8);
+    // The same observer activates the window in both runs. Only a
+    // visual run starts a capture and records display timestamps.
+    for (const key of [...shared, 'cols', 'rows', 'counterSource', 'builds'])
+      expect(cpu[key]).toEqual(original[key]);
+    if (
+      !Array.isArray(original.names) ||
+      !Array.isArray(original.trials) ||
+      !Array.isArray(cpu.trials)
+    )
+      throw new Error('Missing launch metadata');
+    expect(cpu.names).toEqual(original.names.toReversed());
+    const counters = summarize(cpu);
+    for (const name of ['base', 'aot']) {
+      expect(counters[name]?.load120CpuPerSecond?.n).toBe(8);
+      expect(counters[name]?.load120GuiMillionInstructionsPerSecond?.n).toBe(8);
+    }
+    const work = (trial: unknown, phase: string) => {
+      const { bytes, count, hz } = object(object(object(object(trial).cases)[phase]).data);
+      return [bytes, count, hz];
+    };
+    for (const trial of cpu.trials) {
+      expect(object(trial).display).toBeUndefined();
+      for (const phase of ['warm', 'steady', 'load120'])
+        expect(work(trial, phase)).toEqual(work(original.trials[0], phase));
+    }
+    compared++;
+  }
+  expect(compared).toBe(6);
+});
+
+test('the earlier chart still reconstructs from its original 60 Hz typing cohorts', async () => {
+  const reports = await Promise.all(archives(true).map(readReport));
+  const html = await Bun.file(previousPage).text();
+  expect(replaceMeasurements(html, () => chart(reports))).toBe(html);
+  expect(() => ranking(reports[4], 'busy120')).toThrow('120 Hz typing');
+});
+
+test('display link results require a distinct, otherwise identical, control host', async () => {
+  const reports = await Promise.all(archives().map(readReport));
+  expect(() => chart(reports.slice(0, 6))).toThrow('Expected two grids');
+  const wide = binary(reports[6], 'base');
+  wide.host = binary(reports[2], 'base').host;
+  expect(() => chart(reports)).toThrow('Expected different control hosts');
+  wide.engine = '0'.repeat(64);
+  expect(() => chart(reports)).toThrow('Inconsistent host comparison');
 });

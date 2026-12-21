@@ -8,7 +8,7 @@ to see how much the measurements varied between launches.
 
 ## [Latency from the PTY to the compositor](latency.md) · [Compare five terminals](latency.html)
 
-The [stage timings](latency-stages.md) separate scheduling, drawing and presentation. The [previous comparison](row-groups.md) adds grouped rows to the [first host study](host-120.md).
+See [typing under load](latency-cadence.md), [stage timings](latency-stages.md) and [the method](latency-method.md). The [grouped row comparison](row-groups.md) follows the [first host study](host-120.md).
 [Explore timing traces and rankings for both builds](host-120.html).
 The [compiled driver measurements](resources.md) compare the original app on Bun 1.4
 and 1.5, the updated source and the compiled driver. The

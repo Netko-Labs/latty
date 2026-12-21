@@ -1,6 +1,6 @@
 # Latty from the PTY to the compositor
 
-[Release results](latency.md) · [Explore the deadlines](latency.html)
+[Release results](latency-2026-12-20.md) · [Explore the deadlines](latency-2026-12-20.html)
 
 At 120 Hz each refresh takes 8.33 ms. The largest saving in the wide
 trace came **after Metal submission**. The median wait there fell by 8.30 ms.
