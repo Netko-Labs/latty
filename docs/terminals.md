@@ -113,7 +113,10 @@ one core, and total resident memory in MiB. Each build contributes six samples p
   It feeds the first read directly into libghostty-vt, then combines output already queued.
   A command or close ends the batch. A separate [writer](../crates/latty-engine/src/pty/writer.rs)
   lets the engine drain the echo while a large paste is still going in.
-- The [frame clock](../crates/latty-engine/src/pace.rs) recovers up to 0.45 ms of timer delay at 120 Hz.
+- The [frame clock](../crates/latty-engine/src/pace.rs) gives consecutive visible PTY
+  updates up to 2.78 ms of flexibility while preserving the 120 Hz schedule.
+  [The protocol](protocol.md#scheduling-and-flow-control) describes the minimum
+  spacing and how the engine handles late wakes and hidden tabs.
   A large PTY read can leave part of a screen rewrite in transit. The first batch can
   allow 0.2 ms for its tail so it does not spend an entire frame on the first part.
   An idle key that leaves the screen alone leaves room for the shell’s reply. A vectorized
@@ -127,32 +130,8 @@ one core, and total resident memory in MiB. Each build contributes six samples p
 
 ## Pressure inside the engine
 
-We alternated the two engine binaries across six pairs. A real PTY repeatedly rewrote the
-same line with ANSI styles and wide characters, so scrollback growth could not account for
-memory growth. The program wrote 134,259,300 bytes per trial. While output was active the
-driver asked which program was running on each screen frame, with at most one request in
-flight. The control request uses the app channel directly. This measures engine availability
-under pressure, independently of how quickly a window shows a key.
-
-| Median of six runs | Earlier Latty | Latty |
-| --- | ---: | ---: |
-| Peak engine RSS | 38.95 MiB | 3.84 MiB |
-| Control response, per-run p95 | 162.46 ms | 0.40 ms |
-| Throughput | 162.4 MiB/s | 175.2 MiB/s |
-| Completed control requests per run | 14 | 86 |
-
-The count varies with throughput and how quickly requests finish, so each run contributes
-one p95. Peak RSS here comes from the engine’s process resource usage. It excludes Bun, the
-host and the PTY child. A separate test sent a 2 MiB bracketed paste followed by a key. The
-program verified every byte, both bracket sequences and the final key while echoing the
-payload back. The [engine protocol](protocol.md#scheduling-and-flow-control) describes
-which queues are bounded.
-
-We [repeated the six pairs](benchmarks/pressure-2026-12-21.ndjson) with only the
-change to collect split writes. The median of the per-run control p95s was
-0.412 ms before and 0.407 ms after. Median throughput was 175.1 and 175.2 MiB/s,
-and peak RSS was 3.92 and 3.99 MiB. The slowest single query took 2.45 and
-4.90 ms respectively. The bracketed paste and final key arrived intact.
+[Six paired trials per change](benchmarks/pressure.md) measured control latency, throughput
+and peak RSS under load. Each updated engine also had to echo a 2 MiB paste and the final key.
 
 ## Machine and builds
 
@@ -306,11 +285,10 @@ options, order or a completed report are rejected. Avoid combining different dis
 setups. Rio uses logical pixels. If the probe rejects its grid, adjust
 `LATTY_RIO_WIDTH` and `LATTY_RIO_HEIGHT` for the display and check again.
 
-The [large window run](benchmarks/README.md#window-dimensions) uses the same
-programs. Pass its JSON file as a final argument after the HTML output path to
-combine both sizes in the report. Select any terminal name to compare with Latty.
+Pass the [large window run](benchmarks/README.md#window-dimensions) after the HTML output
+path to include both window sizes. Select any terminal name to compare with Latty.
 
-To audit the recorded runs or archive a new one, use
+### Audit or archive a run
 
 ```sh
 bun scripts/bench/terminals/report.ts docs/benchmarks/macos-2026-12-18.ndjson --check \
