@@ -22,6 +22,7 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     let queue = DispatchQueue(label: "latty.benchmark.observer")
     let owner: NSRunningApplication
     let count: Int
+    let groups: Int
     private var frames: Frames
     private var latest = -1
     private let bits: Int
@@ -29,8 +30,9 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var fault: String?
     private var stopped = false
 
-    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int, framesPerPhase: Int) {
-        bits = framesPerPhase > 120 ? 13 : 10
+    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int, framesPerPhase: Int, both: Bool) {
+        groups = both ? 3 : 2
+        bits = framesPerPhase > 120 || both ? 13 : 10
         owner = app
         count = n
         var clock = mach_timebase_info_data_t()
@@ -69,10 +71,14 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         if !owner.isActive { frames.inactiveFrames += 1 }
         frames.events.append([UInt64(id), time, arrival])
         // Each key has to be acknowledged on screen before we send another.
-        // The second sequence starts with an extra marker after the idle test.
-        guard count > 0, id == expected, id < 2 * count + 1, id != count else { return }
-        expected = id + 1 == count ? count + 1 : id + 1
-        let delay = 47 + ((id * 73) % 41)
+        // Each group starts with a calibration marker. Never send a key
+        // after the final echo of a group, or during the redraw phases.
+        let size = count + 1
+        guard count > 0, id == expected, id < groups * size, id % size < count else { return }
+        expected = (id + 1) % size == count ? id + 2 : id + 1
+        // Use the same inter-key delays at both background rates.
+        let index = id >= 2 * size ? id - size : id
+        let delay = 47 + ((index * 73) % 41)
         queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
             self?.press(after: id)
         }
@@ -172,7 +178,8 @@ private struct Observe {
         // Direct host playback has no input phase. It never posts a key.
         let playback = args[2] == "--playback"
         let count = playback ? 0 : (Int(args[2]) ?? -1)
-        guard args.count == 5, let length = Int(args[4]),
+        let both = args.count == 6 && args[5] == "--both" && !playback
+        guard args.count == 5 || both, let length = Int(args[4]),
               (playback && length == 800) || (count == 6 && length == 24)
                 || (count == 30 && [120, 800].contains(length)) else {
             throw Problem("Expected key count, run directory and visual sample count")
@@ -203,7 +210,8 @@ private struct Observe {
             return content.displays.contains { $0.displayID == id && $0.frame.contains(
                 CGPoint(x: window.frame.midX, y: window.frame.midY)) }
         }
-        let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0, framesPerPhase: length)
+        let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0,
+                            framesPerPhase: length, both: both)
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let stream = SCStream(filter: filter, configuration: config, delegate: reader)
         try stream.addStreamOutput(reader, type: .screen, sampleHandlerQueue: reader.queue)

@@ -14,7 +14,7 @@ function launch(raw: unknown, hz: number) {
   const ms = positive(object(trial.display).ratio) / 1e6;
   const traces: Traces = {};
   const series = visualSeries(raw, traces);
-  function typing(name: 'keys' | 'busy') {
+  function typing(name: 'keys' | 'busy' | 'busy120') {
     return {
       postToProgram: timing(series[`${name}PtyMs`]),
       programToWindow: timing(series[`${name}EchoMs`]),
@@ -50,22 +50,26 @@ function launch(raw: unknown, hz: number) {
       startsOverPeriod: late.filter((delay) => delay * hz > 1000).length,
     };
   }
-  const intervals = series.busyBackgroundIntervalMs;
+  function busy(name: 'busy' | 'busy120', rate: number) {
+    const intervals = series[`${name}BackgroundIntervalMs`];
+    return {
+      ...typing(name),
+      background: intervals
+        ? {
+            hz: rate,
+            writes: intervals.length + 1,
+            interval: timing(intervals),
+            intervalError: timing(intervals.map((gap) => Math.abs(gap - 1000 / rate))),
+          }
+        : null,
+    };
+  }
   return {
     program: trial.program,
     round: trial.round,
     idleKey: typing('keys'),
-    busyKey: {
-      ...typing('busy'),
-      background: intervals
-        ? {
-            hz,
-            writes: intervals.length + 1,
-            interval: timing(intervals),
-            intervalError: timing(intervals.map((gap) => Math.abs(gap - 1000 / hz))),
-          }
-        : null,
-    },
+    busyKey: busy('busy', hz),
+    ...(series.busy120Ms ? { busy120Key: busy('busy120', 120) } : {}),
     screen: redraw('screen'),
     fast: redraw('fast'),
   };

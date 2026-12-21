@@ -29,6 +29,7 @@ fn ticks() -> u64 {
 pub(super) struct Marker {
     frames: u16,
     bits: usize,
+    groups: u16,
 }
 
 // Use absolute deadlines so delays in one update do not shift the rest
@@ -45,7 +46,7 @@ pub(super) fn sustain(tty: &mut Session, phase: &str) -> io::Result<Value> {
         tty.send(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
     }
     // Keep the unobserved CPU workload identical in every mode.
-    let marker = Marker::new(120);
+    let marker = Marker::new(120, false);
     let packets: Vec<_> = (0..10 * hz as usize)
         .map(|i| marker.packet(tty, "screen", i, (i % 512) as u16))
         .collect();
@@ -65,10 +66,13 @@ pub(super) fn sustain(tty: &mut Session, phase: &str) -> io::Result<Value> {
 }
 
 impl Marker {
-    pub(super) fn new(frames: u16) -> Self {
+    pub(super) fn new(frames: u16, both: bool) -> Self {
+        // Each typing phase spends one ID on calibration. Three
+        // groups of 31 and 420 redraws need 513 IDs, one past 9 bits.
         Self {
             frames,
-            bits: if frames > 120 { 13 } else { 10 },
+            bits: if frames > 120 || both { 13 } else { 10 },
+            groups: if both { 3 } else { 2 },
         }
     }
 
@@ -95,14 +99,11 @@ impl Marker {
         &self,
         tty: &mut Session,
         count: u16,
+        group: u16,
         background_hz: Option<u64>,
     ) -> io::Result<Value> {
         let row = tty.rows.div_ceil(2);
-        let first = if background_hz.is_some() {
-            count + 2
-        } else {
-            1
-        };
+        let first = group * (count + 1) + 1;
         let prompts: Vec<_> = (first..first + count)
             .map(|id| self.encode(id, tty.cols, row))
             .collect();
@@ -161,7 +162,7 @@ impl Marker {
 
     pub(super) fn paced(&self, tty: &mut Session, count: u16, phase: &str) -> io::Result<Value> {
         let frames = self.frames;
-        let base = 2 * count + 2;
+        let base = self.groups * (count + 1);
         let (first, frames, hz) = match phase {
             "rows" => (base, frames, 60),
             "screen" => (base + frames, frames, 60),
@@ -193,8 +194,17 @@ mod tests {
 
     #[test]
     fn visual_ids_have_even_parity_and_distinct_guards() {
-        for (frames, width, start) in [(24, 10, 11), (120, 10, 11), (800, 13, 10)] {
-            let marker = Marker::new(frames);
+        for (frames, both, width, start) in [
+            (24, false, 10, 11),
+            (120, false, 10, 11),
+            (800, false, 13, 10),
+            (24, true, 13, 10),
+            (120, true, 13, 10),
+            (800, true, 13, 10),
+        ] {
+            let marker = Marker::new(frames, both);
+            let count = if frames == 24 { 6 } else { 30 };
+            assert!(marker.groups * (count + 1) + frames * 7 / 2 <= 1 << (width - 1));
             for i in 0..(1 << (width - 1)) {
                 let value = marker.encode(i, 93, 12);
                 assert!(value.starts_with(&format!("\x1b[12;{start}H")));

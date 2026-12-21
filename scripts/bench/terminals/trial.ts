@@ -6,7 +6,6 @@ import { cost, guiPid, sample } from './processes.ts';
 import { type Binary, launch, ROOT } from './programs.ts';
 
 const parser = ['idle', 'queries', 'plain', 'logs', 'tui'];
-const visual = ['keys', 'busy', 'rows', 'screen', 'fast'];
 
 // Eight ten-second bursts with a five-second pause after each. Keep
 // measuring for another 55 seconds with no new terminal output.
@@ -48,6 +47,8 @@ export async function trial(target: Binary, settings: Options) {
   const appLog = Bun.file(path('terminal.log'));
   const touch = (name: string) => writeFileSync(path(name), '');
   const recovery = settings.mode === 'recovery';
+  const both = settings.mode.includes('busy-both');
+  const visual = ['keys', 'busy', ...(both ? ['busy120'] : []), 'rows', 'screen', 'fast'];
   const phases = recovery
     ? recoveryPhases()
     : [
@@ -131,7 +132,9 @@ export async function trial(target: Binary, settings: Options) {
     for (const name of phases) {
       if (name === 'keys') {
         if (!settings.observer) throw new Error('Missing macOS window observer');
-        observer = Bun.spawn([settings.observer, String(gui), String(count), dir, String(frames)], {
+        const args = [settings.observer, String(gui), String(count), dir, String(frames)];
+        if (both) args.push('--both');
+        observer = Bun.spawn(args, {
           stdin: 'ignore',
           stdout: 'ignore',
           stderr: 'inherit',
