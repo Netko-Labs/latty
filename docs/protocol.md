@@ -70,6 +70,15 @@ The reader queues at most 64 messages, each PTY read at most 16 KiB. Parsing sta
 the first read and combines available reads until it reaches 64 KiB, encounters a command
 or closure, or runs out of data. A final read can cross the batch threshold. The 1 MiB
 limit covers queued PTY output, excluding the batch, kernel buffers and app messages.
+
+On macOS, one screen rewrite often arrives as a series of 1 KiB reads followed
+by a shorter tail. If a visible tab's first batch runs out of available bytes
+after a read of at least 1 KiB, the frame clock gives the tail up to 0.2 ms
+to arrive. The clock uses the later of that deadline and the normal frame
+deadline. The reader and VT keep working throughout. A short tail, command
+or full batch cancels the extra wait. More output cannot extend it. This
+heuristic never decides where a character or escape sequence ends.
+
 The writer delivers terminal replies, keys, mouse input and pastes in order on a separate
 thread. The reader keeps draining output while a program echoes a paste. A program that
 fails to read its replies can tie up at most 1 MiB of pending automatic replies, counting

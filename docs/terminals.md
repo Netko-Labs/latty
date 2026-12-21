@@ -114,6 +114,8 @@ one core, and total resident memory in MiB. Each build contributes six samples p
   A command or close ends the batch. A separate [writer](../crates/latty-engine/src/pty/writer.rs)
   lets the engine drain the echo while a large paste is still going in.
 - The [frame clock](../crates/latty-engine/src/pace.rs) recovers up to 0.45 ms of timer delay at 120 Hz.
+  A large PTY read can leave part of a screen rewrite in transit. The first batch can
+  allow 0.2 ms for its tail so it does not spend an entire frame on the first part.
   An idle key that leaves the screen alone leaves room for the shell’s reply. A vectorized
   search identifies possible ends of shell integration commands, including split terminators.
 - [Mirin and Sumi](../../mirin/docs/metal/engine.md#presenting-a-changed-window-on-macos)
@@ -145,6 +147,12 @@ host and the PTY child. A separate test sent a 2 MiB bracketed paste followed by
 program verified every byte, both bracket sequences and the final key while echoing the
 payload back. The [engine protocol](protocol.md#scheduling-and-flow-control) describes
 which queues are bounded.
+
+We [repeated the six pairs](benchmarks/pressure-2026-12-21.ndjson) with only the
+change to collect split writes. The median of the per-run control p95s was
+0.412 ms before and 0.407 ms after. Median throughput was 175.1 and 175.2 MiB/s,
+and peak RSS was 3.92 and 3.99 MiB. The slowest single query took 2.45 and
+4.90 ms respectively. The bracketed paste and final key arrived intact.
 
 ## Machine and builds
 

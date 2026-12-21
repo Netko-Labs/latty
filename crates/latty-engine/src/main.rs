@@ -140,8 +140,8 @@ fn main() {
     loop {
         match inbox.next(pace.wait(Instant::now())) {
             Ok(Message::Output(bytes)) => {
-                inbox.feed(&mut vt, &bytes);
-                pace.output();
+                let may_continue = inbox.feed(&mut vt, &bytes);
+                pace.output((visible && may_continue).then(Instant::now));
                 // The folder and the command's steps go at once, ahead of the frame that shows them.
                 for message in vt.take_outbox() {
                     send(&mut out, &message);
