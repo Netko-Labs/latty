@@ -123,6 +123,6 @@ export function resourceSeries(cases: Record<string, unknown>, processes: unknow
       throw new Error('Inconsistent process counters');
     series[`${key}FootprintMiB`] = [sum(memory)];
   }
-  const end = cases.fast ? 'fast' : 'tui';
+  const end = cases.fast ? 'fast' : cases.rest ? 'rest' : 'tui';
   return { ...series, endFootprintMiB: series[`${end}FootprintMiB`] ?? [] };
 }

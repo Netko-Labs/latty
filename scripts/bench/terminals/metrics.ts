@@ -74,8 +74,16 @@ export function measurements(trial: unknown): Series {
   }
   if (cases.keys) Object.assign(out, visualSeries(sample));
   if (Array.isArray(sample.processes)) Object.assign(out, resourceSeries(cases, sample.processes));
-  if (!cases.keys && !cases.idle) throw new Error('No recognized workloads');
-  out.endMiB = [positive(object(object(cases.fast ?? cases.tui).stats).rssMiB)];
+  if (!cases.keys && !cases.idle) {
+    const steady = ['warm', 'steady', 'load120', 'rest'];
+    if (
+      sample.display ||
+      Object.keys(cases).length !== steady.length ||
+      steady.some((key) => !cases[key])
+    )
+      throw new Error('Expected the four sustained phases without capture');
+  }
+  out.endMiB = [positive(object(object(cases.fast ?? cases.rest ?? cases.tui).stats).rssMiB)];
   return out;
 }
 
@@ -114,6 +122,7 @@ export function checkedMeasurements(item: unknown, { mode, cols, rows }: Setting
     t.count !== (mode.includes('quick') ? 6 : 30) ||
     !!cases.keys !== mode.includes('visual') ||
     (mode.includes('visual') && t.frames !== scheduledFrames(mode)) ||
+    (steady && mode.includes('quick')) ||
     !!cases.warm !== steady ||
     !!cases.steady !== steady ||
     !!cases.load120 !== mode.includes('load120') ||
