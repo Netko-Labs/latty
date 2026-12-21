@@ -28,6 +28,7 @@ function launch(raw: unknown) {
     const sent = numbers(data.sent, trace.length);
     const hz = positive(data.hz);
     const writes = sent.map((end, i) => (end - positive(starts[i])) * ms);
+    const gaps = starts.slice(1).map((start, i) => (start - positive(starts[i])) * ms);
     // Absolute deadlines have an unknown origin. Subtract the earliest
     // offset to bound how late a start was, even when write zero was late.
     const first = positive(starts[0]);
@@ -42,6 +43,8 @@ function launch(raw: unknown) {
       within60HzPeriod: seen.filter((delay) => delay * 60 <= 1000).length,
       writeToWindow: timing(seen),
       writeDuration: timing(writes),
+      writeInterval: timing(gaps),
+      intervalError: timing(gaps.map((gap) => Math.abs(gap - 1000 / hz))),
       startLatenessLowerBound: timing(late),
       writesOverPeriod: writes.filter((duration) => duration * hz > 1000).length,
       startsOverPeriod: late.filter((delay) => delay * hz > 1000).length,
