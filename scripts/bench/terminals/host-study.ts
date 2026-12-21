@@ -1,7 +1,14 @@
 /** Rebuild the ten-second maps from the same evidence as the ranking CLI. */
 import { join } from 'node:path';
 import { readReport } from './archive.ts';
-import { binary, fingerprint, requireMatch } from './cohort.ts';
+import {
+  binary,
+  fingerprint,
+  fixedWork,
+  replaceMeasurements,
+  requireMatch,
+  shared,
+} from './cohort.ts';
 import { type Traces, visualSeries } from './markers.ts';
 import { median, p95, summarize } from './metrics.ts';
 import { ROOT } from './programs.ts';
@@ -72,17 +79,6 @@ function report(input: unknown, detailed: boolean, launches = detailed ? 4 : 5) 
     }),
   );
 }
-
-function fixedWork(input: unknown) {
-  const { trials } = object(input);
-  if (!Array.isArray(trials)) throw new Error('Missing trials');
-  const cases = object(object(trials[0]).cases);
-  return ['warm', 'steady', 'load120', 'rows', 'screen', 'fast'].map(
-    (key) => object(object(cases[key]).data).bytes,
-  );
-}
-
-const shared = ['system', 'kernel', 'arch', 'cpu', 'memoryBytes', 'probe', 'observerSource'];
 
 function study(inputs: unknown[], rows: unknown[] = [], swaps: unknown[] = []) {
   const first = object(inputs[0]);
@@ -178,12 +174,7 @@ export function traceData(inputs: unknown[]) {
 }
 
 export function updateTraces(html: string, inputs: unknown[]) {
-  const tag = '<script type="application/json" id="measurements">';
-  const start = html.indexOf(tag);
-  const end = html.indexOf('</script>', start);
-  if (start < 0 || end < 0) throw new Error('Missing measurement block');
-  const data = JSON.stringify(traceData(inputs)).replaceAll('<', '\\u003c');
-  return `${html.slice(0, start + tag.length)}\n${data}\n${html.slice(end)}`;
+  return replaceMeasurements(html, () => traceData(inputs));
 }
 
 if (import.meta.main) {

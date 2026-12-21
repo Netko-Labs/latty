@@ -28,7 +28,10 @@ share a grid of up to eight lines. Independent edits keep their own grids. Older
 get individual styled views. See the [replay instructions](docs/performance.md) and
 [interactive study](../mirin/docs/metal/latty.html) in the sibling Mirin checkout.
 
-The [terminal comparison](docs/terminals.html) measures typing, sustained output, redraws,
+The [latency report](docs/benchmarks/latency.md) follows output from the PTY through
+React and Sumi to the compositor. [Compare deadlines](docs/benchmarks/latency.html)
+for the whole app, the Rust host alone or five terminals, one round at a time.
+The [earlier terminal comparison](docs/terminals.html) measures typing, sustained output, redraws,
 CPU time and memory across Latty, Ghostty, Alacritty, Rio and WezTerm. See the
 [method and raw measurements](docs/terminals.md) to reproduce the run. The
 [120 Hz comparison](docs/benchmarks/resources.html) separates the Bun upgrade, rendering
