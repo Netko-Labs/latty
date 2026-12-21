@@ -138,7 +138,7 @@ intervals. The compiled app delivered between 84 and 130.
 ### Typing, launch and 60 Hz updates
 
 Ready is the median launch time. Other timings give median / p95 in ms.
-We posted the busy keys during 60 Hz updates.
+Busy keys here coincided with bursts of background writes. See the [timing correction](../terminals.md#keys-and-frames).
 
 | Grid | Build | Ready | Idle key | Busy key | 60 Hz seen | 60 Hz delay |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

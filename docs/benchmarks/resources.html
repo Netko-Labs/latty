@@ -239,7 +239,7 @@ function draw(){
  d.runs.forEach((_,i)=>launch.add(new Option("Launch "+(i+1),String(i))));launch.selectedIndex=Math.min(order,run.rounds-1);
  el("method").textContent=run.cpu+" · "+run.system+" · "+run.cols+" × "+run.rows+". "+(run.detailed?"macOS process counters cover the driver, host and VT engine. The two original builds use the same code. Updated and compiled share the new host and engine. Process medians can sum differently from the total.":"All terminals use the same ps sampler with 10 ms CPU resolution. Latty includes its driver, host and engine. The PTY probe is excluded. Compare numbers within each group.");
  table("timing",["Build","Ready","Idle key","Busy key",hz+" Hz"],run.series.map(r=>[names[r.id],number(r.launch),pair(r.keys),pair(r.busy),pair(r.delivery[rate].ms)]));
- el("timingNote").textContent="Times are in milliseconds. Key and marker delays show median / p95. Ready is the median time to a verified cursor reply. Each launch has 30 keys at rest and 30 during 60 Hz output.";
+ el("timingNote").textContent="Times are in milliseconds. Key and marker delays show median / p95. Ready is the median time to a verified cursor reply. Each launch has 30 keys at rest and 30 during bursts of output.";
  table("delivery",["Build","Seen / sent","Seen/s","≤8.33 ms","≤16.67 ms","Longest gap","ms/seen"],run.series.map(r=>{
    const d=r.delivery[rate],n=d.runs.flat().length;
    return [names[r.id],d.observed+" / "+n,number(hz*d.observed/n),pct(d.first,n),pct(d.within,n),d.gap,d.cpuPerSeen.toFixed(2)];

@@ -236,7 +236,7 @@ host. The engine alone accounted for only 60 ms of CPU per second at 60 Hz.
 Times are median / p95 in ms over 180 keys per build and condition. The last two
 columns split the idle path at PTY receipt. Percentiles of the two stages do not add up.
 
-| Terminal | Idle | With 60 Hz output | Key to PTY | PTY to compositor |
+| Terminal | Idle | With output bursts | Key to PTY | PTY to compositor |
 | --- | ---: | ---: | ---: | ---: |
 | Latty | 11.8 / 21.2 | 12.8 / 17.8 | 1.8 / 4.3 | 10.1 / 17.9 |
 | Latty before | 46.6 / 53.3 | 59.9 / 66.3 | 1.8 / 4.7 | 44.3 / 49.5 |

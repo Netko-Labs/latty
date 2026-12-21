@@ -78,7 +78,7 @@ compositor. We cannot tell when the panel scanned them out.
 
 At 60 Hz all 3,200 full screens arrived in both builds at both sizes.
 We timed typing separately from screen writes, with 30 targeted key
-events per condition per launch. A busy window was redrawing at 60 Hz.
+events per condition per launch. Busy windows received bursts of output between keys.
 The median time to see the key under load rose 0.41 ms on the wide
 grid and fell 0.57 ms on the smaller grid.
 

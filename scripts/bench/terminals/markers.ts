@@ -75,6 +75,22 @@ export function visualSeries(trial: unknown, traces?: Traces): Series {
     if (data.first !== start) throw new Error('Unexpected marker range');
     const begins = numbers(hz ? data.starts : data.received, amount);
     const sent = numbers(data.sent, amount);
+    // Early archives only counted repaints. An average of 60 Hz can
+    // hide a burst after every key and a long gap before the next one.
+    if (name === 'busy' && data.backgroundStarts !== undefined) {
+      const starts = numbers(data.backgroundStarts, positive(data.background));
+      if (
+        starts.length < 2 ||
+        positive(starts[0]) > positive(begins[0]) ||
+        positive(starts.at(-1)) > positive(begins.at(-1))
+      )
+        throw new Error('Background writes must occur during the busy phase');
+      result.busyBackgroundIntervalMs = starts.slice(1).map((time, i) => {
+        const gap = time - positive(starts[i]);
+        if (gap <= 0) throw new Error('Out-of-order background writes');
+        return ms * gap;
+      });
+    }
     const delays: number[] = [],
       toPty: number[] = [],
       echo: number[] = [],
