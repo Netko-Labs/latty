@@ -158,6 +158,19 @@ test('host archive preserves unseen writes and cross-checks its clocks and count
     playbackResults([trial, { ...trial, start: '2026-12-19T02:02:00.000Z', system: 'different' }]),
   ).toThrow('inputs changed');
   expect(() => playbackResults([{ ...trial, visible: 1200 }])).toThrow('disagrees');
+  // The first write occurred at tick 1,020. Two 120 Hz periods are
+  // exactly 2,000 ticks here. The older arithmetic missed that tie.
+  const deadlineMs = 1000 / 60;
+  const tie = {
+    ...trial,
+    display: { ...trial.display, events: [[0, 3020, 3022]] },
+    medianMs: deadlineMs,
+    p95Ms: deadlineMs,
+  };
+  expect(playbackResults([{ ...tie, withinTwoFrames: 0 }])[0]?.withinTwoFrames).toBe(1);
+  expect(playbackResults([{ ...tie, deadlineMs }])[0]?.withinTwoFrames).toBe(1);
+  expect(() => playbackResults([{ ...tie, deadlineMs, withinTwoFrames: 0 }])).toThrow('disagrees');
+  expect(() => playbackResults([{ ...tie, deadlineMs: 17 }])).toThrow('disagrees');
   expect(() => playbackResults([{ ...trial, cpu: visual }])).toThrow('overlap');
   expect(() => playbackResults([{ ...trial, visual: { ...visual, missed: [1] } }])).toThrow(
     'late write',

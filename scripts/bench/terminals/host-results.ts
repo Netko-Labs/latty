@@ -1,7 +1,7 @@
 /** Recompute host-only figures from complete host.ts trials, one JSON per line.
  * Preserve missing IDs in both the delivered rate and the deadline fractions. */
 import { median, p95 } from './metrics.ts';
-import { delivered, rate, writes } from './playback.ts';
+import { delivered, rate, twoFramesMs, writes } from './playback.ts';
 import { resourceSeries } from './usage.ts';
 import { numbers, object, positive } from './validate.ts';
 
@@ -37,10 +37,16 @@ function measurement(sample: unknown) {
   const stats = object(row.stats);
   resourceSeries({ load120: { stats } }, ['gui']);
   const cpuMs = positive(stats.cpuMs) / seconds;
-  const within = seen.filter((delay) => delay * 60 <= 1000).length;
+  const within = seen.filter((delay) => delay <= twoFramesMs).length;
+  // Older archives multiplied delays by 60, which can round an exact
+  // tie up. Validate the archived summary using its original arithmetic
+  // and always report the inclusive count from the raw clock readings.
+  const recorded =
+    row.deadlineMs === undefined ? seen.filter((delay) => delay * 60 <= 1000).length : within;
   if (
+    (row.deadlineMs !== undefined && row.deadlineMs !== twoFramesMs) ||
     row.visible !== seen.length ||
-    row.withinTwoFrames !== within ||
+    row.withinTwoFrames !== recorded ||
     row.medianMs !== median(seen) ||
     row.p95Ms !== p95(seen) ||
     Math.abs(positive(row.cpuMsPerSecond) - cpuMs) > 1e-6 ||

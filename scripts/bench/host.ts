@@ -15,7 +15,7 @@ import {
   observerSource,
 } from './terminals/instruments.ts';
 import { median, p95 } from './terminals/metrics.ts';
-import { delivered, rate, recording, writes } from './terminals/playback.ts';
+import { delivered, rate, recording, twoFramesMs, writes } from './terminals/playback.ts';
 import { cost, guiPid, parsePs } from './terminals/processes.ts';
 import { resourceSample } from './terminals/usage.ts';
 import { object, positive } from './terminals/validate.ts';
@@ -149,7 +149,8 @@ try {
       writes,
       rate,
       visible: delays.length,
-      withinTwoFrames: delays.filter((d) => d * 60 <= 1000).length,
+      deadlineMs: twoFramesMs,
+      withinTwoFrames: delays.filter((d) => d <= twoFramesMs).length,
       medianMs: median(delays),
       p95Ms: p95(delays),
       cpuMsPerSecond: (stats.cpuMs * rate) / writes,

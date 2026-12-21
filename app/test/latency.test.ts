@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { latencyReport } from '../../scripts/bench/terminals/latency.ts';
+import { visualSeries } from '../../scripts/bench/terminals/markers.ts';
 import { visual } from './support/visual.ts';
 
 function sample(both = false) {
@@ -105,6 +106,28 @@ test('each load has its own calibration, input clock and PTY receipts in a share
   Object.assign(fast.data, { backgroundHz: 120 });
   trial.display.events = trial.display.events.filter(([id]) => id !== 14);
   expect(() => latencyReport(report)).toThrow('Missing calibration');
+});
+
+test('a 24 MHz clock includes exact refresh deadlines and excludes the next tick', () => {
+  const { report, trial } = sample();
+  trial.display.ratio = 1e9 / 24_000_000;
+  const fast = trial.cases.fast.data;
+  fast.starts = fast.starts.map((_, i) => (i + 1) * 1_000_000);
+  fast.sent = fast.starts.map((start, i) => start + (i === 1 ? 200_001 : 200_000));
+  trial.display.events = trial.display.events.map((event) => {
+    const index = (event[0] ?? -1) - fast.first;
+    const start = fast.starts[index];
+    if (start === undefined) return event;
+    const tick = start + ([200_000, 200_001, 400_000][index] ?? 400_001);
+    return [fast.first + index, tick, tick + 1];
+  });
+  const out = latencyReport(report).launches[0]?.fast;
+  expect(out?.within60HzPeriod).toBe(3);
+  expect(out?.writesOverPeriod).toBe(1);
+  Object.assign(trial.cases.fast.stats, { footprintByProcessMiB: [2] });
+  const series = visualSeries(trial);
+  expect(series.fastWithin?.[0]).toBeCloseTo(300 / 36);
+  expect(series.fastOneFrameWithin?.[0]).toBeCloseTo(100 / 36);
 });
 
 test('the lower bound accounts for a late first write', () => {

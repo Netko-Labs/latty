@@ -40,14 +40,14 @@ function launch(raw: unknown, hz: number) {
       hz,
       scheduled: trace.length,
       observed: seen.length,
-      within60HzPeriod: seen.filter((delay) => delay * 60 <= 1000).length,
+      within60HzPeriod: seen.filter((delay) => delay <= 1000 / 60).length,
       writeToWindow: timing(seen),
       writeDuration: timing(writes),
       writeInterval: timing(gaps),
       intervalError: timing(gaps.map((gap) => Math.abs(gap - 1000 / hz))),
       startLatenessLowerBound: timing(late),
-      writesOverPeriod: writes.filter((duration) => duration * hz > 1000).length,
-      startsOverPeriod: late.filter((delay) => delay * hz > 1000).length,
+      writesOverPeriod: writes.filter((duration) => duration > 1000 / hz).length,
+      startsOverPeriod: late.filter((delay) => delay > 1000 / hz).length,
     };
   }
   function busy(name: 'busy' | 'busy120', rate: number) {

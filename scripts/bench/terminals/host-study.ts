@@ -47,7 +47,7 @@ function launch(trial: unknown) {
   if (samples?.length !== 1200) throw new Error('Expected 1200 scheduled updates');
   const seen = samples.filter((n) => n !== null);
   const bins = samples
-    .map((n) => (n === null ? '-' : n * 120 <= 1000 ? '1' : n * 60 <= 1000 ? '2' : '3'))
+    .map((n) => (n === null ? '-' : n <= 1000 / 120 ? '1' : n <= 1000 / 60 ? '2' : '3'))
     .join('');
   const { stats } = object(object(object(trial).cases).load120);
   return { bins, p50: median(seen), p95: p95(seen), cpu: positive(object(stats).cpuMs, true) / 10 };
