@@ -24,6 +24,8 @@ A terminal for macOS and Linux, and Dashi's Terminal. Read `README.md` for how t
 ## Commands
 
 - `bun run libghostty [--target ARCH-OS]`: build the pinned library into `.deps/`
+- `bun run bench-data`: fetch the raw benchmark trials into `docs/benchmarks/`; the report tests read
+  them. Never commit an `.ndjson`: put new trials in a new release (`docs/benchmarks/README.md`)
 - `bun start`: the app, from this checkout (needs `cargo build --release` here and mirin's host)
 - `bun run check`: typecheck, Biome, rustfmt, clippy, tests
 - `bun install` again after `../mirin` or `../dashiOS` change: their packages are copied

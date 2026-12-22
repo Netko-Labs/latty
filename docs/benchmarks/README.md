@@ -6,6 +6,27 @@ A [desktop comparison](macos-2026-12-18.ndjson) begins with the configuration an
 binary digests, followed by one record per launch. Use the [interactive report](../terminals.html)
 to see how much the measurements varied between launches.
 
+## Raw trials
+
+The `.ndjson` files are not in git. `bun run bench-data` fetches them into this
+folder from the release that `bench-data.json` pins, so the links to them work in a
+checkout and not on GitHub. To add trials, pack every `.ndjson` again, publish it and
+update the pin:
+
+```sh
+COPYFILE_DISABLE=1 tar -czf latty-bench-data.tar.gz docs/benchmarks/*.ndjson
+gh release create bench-data-DATE latty-bench-data.tar.gz --prerelease --title "Benchmark data, DATE"
+shasum -a 256 latty-bench-data.tar.gz
+```
+
+The Latty commits these pages name come from before the trials left the history.
+They are in the first release's `latty-original-history.bundle`:
+
+```sh
+gh release download bench-data-2026-12-21 --pattern '*.bundle'
+git fetch latty-original-history.bundle feat/app:original-history
+```
+
 ## [Latency from the PTY to the compositor](latency.md) · [Compare five terminals](latency.html)
 
 See [typing under load](latency-cadence.md), [stage timings](latency-stages.md) and [the method](latency-method.md). The [grouped row comparison](row-groups.md) follows the [first host study](host-120.md).

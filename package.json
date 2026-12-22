@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "libghostty": "bun scripts/libghostty.ts",
+    "bench-data": "bun scripts/bench-data.ts",
     "bindings": "scripts/regen-bindings",
     "build:app": "bun scripts/build-app.ts",
     "fmt-lint": "biome check . && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",

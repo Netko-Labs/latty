@@ -55,6 +55,7 @@ checkout changes.
 ```sh
 bun install
 bun run libghostty    # once, about 2 min plus a 60 MB download
+bun run bench-data    # once, 45 MB: the raw trials the report tests read (needs gh, signed in)
 cargo build --release
 (cd ../mirin/crates/mirin-metal && cargo build --release --bin mirin-metal-host)
 bun start
