@@ -1,6 +1,40 @@
 //! What latty-engine sends the app: frames and the shell integration's news.
 
-use serde::Serialize;
+use super::{Progress, Report};
+use serde::{Serialize, Serializer};
+
+/// Keep a span's colours inline. Even a short "#rrggbb" used to allocate
+/// one String per colour, to be copied straight into the frame and freed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Color {
+    Ink,
+    Ground,
+    Rgb([u8; 3]),
+}
+
+impl Color {
+    pub(super) fn text(self, buf: &mut [u8; 7]) -> &str {
+        match self {
+            Self::Ink => "fg",
+            Self::Ground => "bg",
+            Self::Rgb(channels) => {
+                const HEX: &[u8; 16] = b"0123456789abcdef";
+                buf[0] = b'#';
+                for (i, byte) in channels.into_iter().enumerate() {
+                    buf[1 + i * 2] = HEX[usize::from(byte >> 4)];
+                    buf[2 + i * 2] = HEX[usize::from(byte & 15)];
+                }
+                std::str::from_utf8(buf).expect("only ASCII hex digits and #")
+            }
+        }
+    }
+}
+
+impl Serialize for Color {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.text(&mut [0; 7]))
+    }
+}
 
 /// To the app (stdout).
 #[derive(Debug, Serialize)]
@@ -12,6 +46,21 @@ pub(crate) enum Output {
         title: String,
     },
     Bell,
+    /// Program status (OSC 7501), progress (OSC 9;4), and in-app messages (OSC 9 and 777).
+    Status(Report),
+    Found {
+        request: u32,
+        selected: usize,
+        total: usize,
+    },
+    Progress {
+        state: Progress,
+        percent: Option<u8>,
+    },
+    Notice {
+        title: String,
+        body: String,
+    },
     /// The selected text, in reply to `copy` (empty when nothing is selected).
     Copied {
         text: String,
@@ -49,6 +98,8 @@ pub(crate) struct Frame {
     pub cols: u16,
     pub rows: u16,
     pub full: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mouse: Option<&'static str>,
     /// The terminal's ink and ground as they are now (a program may have set
     /// them); absent until the app or a program sets them.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,10 +136,12 @@ pub(crate) struct Cursor {
     pub style: &'static str,
 }
 
-#[derive(Debug, Serialize, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Line {
     pub y: u16,
     pub spans: Vec<Span>,
+    /// Index of an earlier complete row in this frame, never another frame.
+    pub(super) like: Option<usize>,
 }
 
 /// A run of cells drawn alike, from column `x`, `w` cells wide: the app puts
@@ -96,19 +149,22 @@ pub(crate) struct Line {
 /// `#rrggbb`; absent means the terminal's default.
 #[derive(Debug, Serialize, Default, Clone, PartialEq)]
 pub(crate) struct Span {
-    pub s: String,
+    pub s: smol_str::SmolStr,
     pub x: u16,
     pub w: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fg: Option<String>,
+    pub fg: Option<Color>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub bg: Option<String>,
+    pub bg: Option<Color>,
     #[serde(skip_serializing_if = "is_false")]
     pub b: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub i: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub u: bool,
+    /// When the underline is not the default single rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline: Option<&'static str>,
     #[serde(skip_serializing_if = "is_false")]
     pub st: bool,
     #[serde(skip_serializing_if = "is_false")]

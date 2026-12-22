@@ -4,7 +4,7 @@
 //! streams what to draw to the app as JSON lines on stdout. The app draws it
 //! and sends input back on stdin (docs/protocol.md). Rust keeps the terminal; TypeScript draws it.
 //!
-//! Usage: `latty-engine [--cols N] [--rows N] [--cwd DIR] [--integration DIR] [-- COMMAND...]`
+//! Usage: `latty-engine [--cols N] [--rows N] [--cwd DIR] [--integration DIR] [--row-templates] [-- COMMAND...]`
 //! (`--integration`: the shell integration's scripts, integration.rs; after
 //! `--`, a command to run in place of the shell: an app whose desktop entry
 //! says `Terminal=true`).
@@ -12,9 +12,11 @@
 mod frame;
 mod ghostty;
 mod hooks;
+mod inbox;
 mod integration;
 mod keys;
 mod marks;
+mod pace;
 mod protocol;
 mod pty;
 mod selection;
@@ -22,7 +24,7 @@ mod vt;
 
 use std::io::{BufRead, Write};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::{Input, Output};
 
@@ -35,15 +37,12 @@ pub(crate) enum Message {
     Gone,
 }
 
-/// Frames are coalesced to at most one per this long, so a flood of output
-/// (a `cat` of a big file) costs one frame, not thousands.
-const FRAME_EVERY: Duration = Duration::from_millis(8);
-
 struct Options {
     cols: u16,
     rows: u16,
     cwd: Option<String>,
     integration: Option<String>,
+    row_templates: bool,
     /// What runs in place of the shell (after `--`); empty for the shell.
     command: Vec<String>,
 }
@@ -54,6 +53,7 @@ fn options() -> Options {
         rows: 24,
         cwd: None,
         integration: None,
+        row_templates: false,
         command: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
@@ -63,6 +63,7 @@ fn options() -> Options {
             "--rows" => options.rows = args.next().and_then(|v| v.parse().ok()).unwrap_or(24),
             "--cwd" => options.cwd = args.next(),
             "--integration" => options.integration = args.next(),
+            "--row-templates" => options.row_templates = true,
             "--" => {
                 options.command = args.collect();
                 break;
@@ -103,8 +104,11 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let (tx, rx) = mpsc::channel();
-    if let Err(error) = pty.read_into(tx.clone()) {
+    let (tx, mut inbox) = inbox::Inbox::open();
+    if let Err(error) = pty
+        .start_writer(&mut vt.hooks.writer)
+        .and_then(|_| pty.read_into(tx.clone()))
+    {
         eprintln!("latty-engine: {error}");
         std::process::exit(1);
     }
@@ -124,26 +128,27 @@ fn main() {
     });
 
     let mut out = std::io::stdout().lock();
-    let mut last_frame = Instant::now() - FRAME_EVERY;
-    let mut pending = true;
+    let send_frame = |out: &mut std::io::StdoutLock<'_>, mut frame: protocol::Frame| {
+        if options.row_templates {
+            frame.share_row_styles();
+        }
+        send(out, &Output::Frame(frame));
+    };
+    let mut pace = pace::Pace::new(Instant::now());
+    let mut visible = true;
     let mut force = true;
     loop {
-        let wait = if pending {
-            FRAME_EVERY.saturating_sub(last_frame.elapsed())
-        } else {
-            Duration::from_secs(3600)
-        };
-        match rx.recv_timeout(wait) {
+        match inbox.next(pace.wait(Instant::now())) {
             Ok(Message::Output(bytes)) => {
-                vt.feed(&bytes);
+                let may_continue = inbox.feed(&mut vt, &bytes);
+                pace.output((visible && may_continue).then(Instant::now));
                 // The folder and the command's steps go at once, ahead of the frame that shows them.
                 for message in vt.take_outbox() {
                     send(&mut out, &message);
                 }
-                pending = true;
             }
             Ok(Message::Input(input)) => {
-                pending = true;
+                pace.input();
                 match input {
                     Input::Key {
                         key,
@@ -167,7 +172,39 @@ fn main() {
                         y,
                         clicks,
                     } => vt.select(phase, x, y, clicks),
+                    Input::Visibility { visible: next } => {
+                        // The PTY runs continuously. Rebuild once after omitted frames, including
+                        // any colour, size or scrollback changes made in the meantime.
+                        force |= next && !visible;
+                        visible = next;
+                        if !next {
+                            pace.hide();
+                        }
+                    }
+                    Input::Focus { active } => vt.focus(active),
+                    Input::Mouse(event) => vt.mouse(event),
                     Input::SelectAll => vt.select_all(),
+                    Input::Find {
+                        request,
+                        needle,
+                        previous,
+                    } => {
+                        let (selected, total) = vt.find(&needle, previous);
+                        send(
+                            &mut out,
+                            &Output::Found {
+                                request,
+                                selected,
+                                total,
+                            },
+                        );
+                    }
+                    Input::CopyOutput => send(
+                        &mut out,
+                        &Output::Copied {
+                            text: vt.copy_output(),
+                        },
+                    ),
                     Input::Copy => send(&mut out, &Output::Copied { text: vt.copy() }),
                     Input::Colors { fg, bg, palette } => {
                         vt.set_colors(&fg, &bg, &palette);
@@ -188,8 +225,8 @@ fn main() {
                 }
             }
             Ok(Message::Closed) => {
-                if let Some(frame) = vt.frame(false) {
-                    send(&mut out, &Output::Frame(frame));
+                if visible && let Some(frame) = vt.frame(force) {
+                    send_frame(&mut out, frame);
                 }
                 send(
                     &mut out,
@@ -207,18 +244,19 @@ fn main() {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
-        if pending && last_frame.elapsed() >= FRAME_EVERY {
+        let started = Instant::now();
+        if pace.wait(started).is_zero() {
             if let Some(title) = vt.take_title() {
                 send(&mut out, &Output::Title { title });
             }
             if vt.take_bell() {
                 send(&mut out, &Output::Bell);
             }
-            if let Some(frame) = vt.frame(force) {
-                send(&mut out, &Output::Frame(frame));
+            let frame = if visible { vt.frame(force) } else { None };
+            pace.finish(started, frame.is_some());
+            if let Some(frame) = frame {
+                send_frame(&mut out, frame);
             }
-            last_frame = Instant::now();
-            pending = false;
             force = false;
         }
     }

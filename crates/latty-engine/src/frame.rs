@@ -2,17 +2,15 @@
 //! spans for the app. Only dirty rows are sent, unless the whole
 //! screen changed.
 
+#[cfg(test)]
+mod replay;
 mod spans;
 #[cfg(test)]
 mod tests;
 
 use crate::ghostty::{self, ffi_generated as ffi};
-use crate::protocol::{Cursor, Frame, Line, hex};
+use crate::protocol::{Cursor, Frame, Line};
 use crate::vt::{Vt, sized};
-
-fn rgb(color: ffi::GhosttyColorRgb) -> String {
-    hex(color.r, color.g, color.b)
-}
 
 fn cursor_style(style: ffi::GhosttyCursorStyle) -> &'static str {
     match style {
@@ -33,18 +31,25 @@ impl Vt {
             let mut dirty: ffi::GhosttyRenderStateDirty = 0;
             ghostty::render::dirty(self.render, &mut dirty);
             let cursor = self.render_cursor();
+            let mouse = self.mouse_mode();
             // A cursor that only moved (← in a shell's line editor) dirties no
             // row, yet the app must draw it where it went.
             let clean = dirty == ffi::GhosttyRenderStateDirty_GHOSTTY_RENDER_STATE_DIRTY_FALSE;
-            if clean && !force && self.sent_cursor.as_ref() == Some(&cursor) {
+            if clean
+                && !force
+                && self.sent_mouse == mouse
+                && self.sent_cursor.as_ref() == Some(&cursor)
+            {
                 return None;
             }
+            self.sent_mouse = mouse;
             self.sent_cursor = Some(cursor.clone());
             let full =
                 force || dirty == ffi::GhosttyRenderStateDirty_GHOSTTY_RENDER_STATE_DIRTY_FULL;
             let mut frame = Frame {
                 full,
                 cursor,
+                mouse,
                 ..Frame::default()
             };
             self.fill_screen_facts(&mut frame);
@@ -97,7 +102,7 @@ impl Vt {
     /// # Safety
     /// The render state must have been updated from the terminal.
     unsafe fn rows_to_send(&mut self, full: bool) -> Vec<Line> {
-        let mut lines = Vec::new();
+        let mut lines = Vec::with_capacity(if full { 32 } else { 1 });
         // SAFETY: per the caller; the iterator is filled before it is walked.
         unsafe {
             ghostty::render::row_iterator(self.render, &mut self.rows_iter);
@@ -107,7 +112,7 @@ impl Vt {
                 let more = if full {
                     let more = ffi::ghostty_render_state_row_iterator_next(self.rows_iter);
                     y = index;
-                    index += 1;
+                    index = index.saturating_add(1);
                     more
                 } else {
                     ffi::ghostty_render_state_row_iterator_next_dirty(self.rows_iter, &mut y)
@@ -115,10 +120,7 @@ impl Vt {
                 if !more {
                     break;
                 }
-                lines.push(Line {
-                    y,
-                    spans: self.row_spans(),
-                });
+                lines.push(Line::new(y, self.row_spans()));
             }
         }
         lines

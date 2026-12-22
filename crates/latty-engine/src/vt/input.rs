@@ -4,7 +4,6 @@
 use super::sized_free;
 use crate::ghostty::{self, ffi_generated as ffi};
 use crate::keys;
-use crate::pty;
 use crate::vt::Vt;
 
 impl Vt {
@@ -65,9 +64,9 @@ impl Vt {
             )
         };
         if result == ffi::GhosttyResult_GHOSTTY_SUCCESS && len > 0 {
-            pty::write_all(self.hooks.fd, &out[..len]);
+            self.hooks.writer.send(&out[..len]);
         } else if let Some(text) = text.filter(|t| !t.is_empty()) {
-            pty::write_all(self.hooks.fd, text.as_bytes());
+            self.hooks.writer.send(text.as_bytes());
         }
         self.scroll_to_bottom();
     }
@@ -95,7 +94,8 @@ impl Vt {
             )
         };
         if result == ffi::GhosttyResult_GHOSTTY_SUCCESS {
-            pty::write_all(self.hooks.fd, &out[..len]);
+            out.truncate(len);
+            self.hooks.writer.send_owned(out);
         }
         self.scroll_to_bottom();
     }
@@ -120,13 +120,13 @@ impl Vt {
         }
         let mut how: ffi::GhosttyTerminalScrollViewport = sized_free();
         how.tag = ffi::GhosttyTerminalScrollViewportTag_GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA;
-        how.value.delta = -(whole as isize);
+        how.value.delta = (whole as isize).saturating_neg();
         // SAFETY: a live terminal and a filled tagged union.
         unsafe { ffi::ghostty_terminal_scroll_viewport(self.term, how) };
     }
 
     /// A program asked for the mouse (any tracking mode).
-    fn mouse_tracking(&self) -> bool {
+    pub(super) fn mouse_tracking(&self) -> bool {
         let mut on = false;
         // SAFETY: a live terminal.
         unsafe { ghostty::terminal::mouse_tracking(self.term, &mut on) };

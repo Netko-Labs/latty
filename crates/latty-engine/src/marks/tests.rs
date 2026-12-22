@@ -8,16 +8,22 @@ use crate::vt::Vt;
 fn output_is_cut_after_each_sequence_end() {
     let bytes = b"a\x1b]133;A\x07b\x1b]7;file:///\x1b\\c";
     assert_eq!(
-        pieces(bytes, false),
+        pieces(bytes, false).collect::<Vec<_>>(),
         vec![
             &b"a\x1b]133;A\x07"[..],
             &b"b\x1b]7;file:///\x1b\\"[..],
             &b"c"[..]
         ]
     );
-    assert_eq!(pieces(b"\\rest", true), vec![&b"\\"[..], &b"rest"[..]]);
-    assert_eq!(pieces(b"\\rest", false), vec![&b"\\rest"[..]]);
-    assert!(pieces(b"", false).is_empty());
+    assert_eq!(
+        pieces(b"\\rest", true).collect::<Vec<_>>(),
+        vec![&b"\\"[..], &b"rest"[..]]
+    );
+    assert_eq!(
+        pieces(b"\\rest", false).collect::<Vec<_>>(),
+        vec![&b"\\rest"[..]]
+    );
+    assert!(pieces(b"", false).next().is_none());
 }
 
 /// What zsh with Latty's integration prints around one command.
@@ -88,4 +94,73 @@ fn marks_follow_the_scrollback_and_prompts_can_be_jumped_to() {
     vt.select_output(0);
     assert!(vt.has_selection());
     assert!(vt.copy().starts_with("out"), "{}", vt.copy());
+}
+
+#[test]
+fn copy_last_output_survives_scrollback_without_replacing_a_selection() {
+    let mut vt = Vt::new(40, 6, -1).unwrap();
+    assert!(vt.copy_output().is_empty());
+    vt.feed(&command("ls", 0));
+    vt.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+    vt.select_all();
+    let selection = vt.copy();
+    assert!(selection.contains("ls"));
+    assert_eq!(vt.copy_output().trim(), "out");
+    assert_eq!(vt.copy(), selection);
+    vt.feed(b"\x1b[?1049h");
+    assert!(vt.copy_output().is_empty());
+    vt.feed(b"\x1b[?1049l");
+    vt.feed(&b"\r\n".repeat(10));
+    assert_eq!(vt.copy_output().trim(), "out");
+}
+
+#[test]
+fn split_program_status_reports_keep_correct_order_and_reject_bad_text() {
+    let mut vt = Vt::new(40, 6, -1).unwrap();
+    vt.feed(b"\x1b]7501;state=working:app=build:progress=4");
+    assert!(said(&mut vt).is_empty());
+    vt.feed(b"2\x1b\\\x1b]7501;id=ci/test:state=blocked:kind=permission:msg=QXBwbHk/\x07");
+    vt.feed(b"\x1b]7501;state=done:msg=AA==\x07\x1b]7501;state=clear:id=ci\x07");
+    let messages = vt
+        .take_outbox()
+        .iter()
+        .map(|item| serde_json::to_value(item).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert_eq!(messages[0]["t"], "status");
+    assert_eq!(messages[0]["percent"], 42);
+    assert_eq!(messages[1]["id"], "ci/test");
+    assert_eq!(messages[1]["kind"], "permission");
+    assert_eq!(messages[1]["message"], "Apply?");
+    assert_eq!(messages[2]["state"], "clear");
+    vt.feed(b"\x1bc");
+    assert!(
+        said(&mut vt)
+            .iter()
+            .any(|msg| msg.contains("\"state\":\"clear\""))
+    );
+}
+
+#[test]
+fn progress_and_notices_are_distinct_from_a_bell() {
+    let mut vt = Vt::new(40, 6, -1).unwrap();
+    vt.feed(b"\x1b]9;4;1;33\x07\x1b]9;Ready\x07\x1b]777;notify;Build;Complete\x07");
+    let messages = said(&mut vt);
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert!(messages[0].contains("\"percent\":33"));
+    assert!(messages[1].contains("Ready"));
+    assert!(messages[2].contains("Complete"));
+    assert!(!vt.take_bell());
+}
+
+#[test]
+fn wrapping_a_command_does_not_offset_its_output() {
+    let mut vt = Vt::new(16, 10, -1).unwrap();
+    vt.feed(&command("a_really_long_command_with_arguments", 0));
+    vt.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+    assert_eq!(vt.copy_output().trim(), "out");
+    vt.resize(24, 10, 8, 18);
+    assert_eq!(vt.copy_output().trim(), "out");
+    vt.select_output(0);
+    assert_eq!(vt.copy().trim(), "out");
 }
