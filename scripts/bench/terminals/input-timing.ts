@@ -19,19 +19,24 @@ export const PHASES = [
 ] as const;
 export type Phase = (typeof PHASES)[number];
 export type Timing = { toProgram: number[]; toScreen: number[]; total: number[] };
-export type Launch = Record<Phase, Timing>;
+export type Launch = Partial<Record<Phase, Timing>>;
 
-export const inputMode = (round: number) => `input ${order([...PHASES], round).join(',')}`;
+export const inputMode = (round: number, phases: readonly Phase[] = PHASES) =>
+  `input ${order([...phases], round).join(',')}`;
 
 export function inputPlan(mode: string): Phase[] | undefined {
   if (!mode.startsWith('input ')) return undefined;
-  const plan = mode
-    .slice(6)
-    .split(',')
-    .map((name) => PHASES.find((phase) => phase === name));
-  if (plan.some((phase) => !phase) || new Set(plan).size !== PHASES.length)
-    throw new Error('Expected every input phase once');
-  return plan as Phase[];
+  return parsePhases(mode.slice(6));
+}
+
+export function parsePhases(list: string): Phase[] {
+  const phases = list.split(',').map((name) => {
+    const phase = PHASES.find((known) => known === name);
+    if (!phase) throw new Error(`Unknown input phase ${name}`);
+    return phase;
+  });
+  if (new Set(phases).size !== phases.length) throw new Error('Expected each input phase once');
+  return phases;
 }
 
 export function inputLaunch(raw: unknown): Launch {
@@ -46,7 +51,7 @@ export function inputLaunch(raw: unknown): Launch {
   const shown = indexOfTimes(display.events, 3, limit);
   const posted = indexOfTimes(display.keys, 2, limit);
   if (posted.size !== plan.length * INPUTS) throw new Error('Missing input events');
-  const launch: Partial<Launch> = {};
+  const launch: Launch = {};
   for (const [group, phase] of plan.entries()) {
     const data = object(object(object(trial.cases)[phase]).data);
     const first = group * (INPUTS + 1) + 1;
@@ -68,7 +73,7 @@ export function inputLaunch(raw: unknown): Launch {
     }
     launch[phase] = timing;
   }
-  return launch as Launch;
+  return launch;
 }
 
 /** A stream has to hold its rate, and a phase at rest must write nothing. */
@@ -112,11 +117,17 @@ export function contrast(values: number[]): Contrast {
   };
 }
 
+/** The mean of one part of a phase, which the launch has to include. */
+function average(launch: Launch | undefined, phase: Phase, part: keyof Timing) {
+  const timing = launch?.[phase];
+  if (!timing) throw new Error(`No ${phase} phase to compare`);
+  return mean(timing[part]);
+}
+
 /** What output adds beyond its effect on quick keys, one value per launch. */
 export function penalties(launches: Launch[], part: keyof Timing) {
-  const at = (launch: Launch, phase: Phase) => mean(launch[phase][part]);
   const added = (launch: Launch, kind: 'keys' | 'lone' | 'wheel' | 'drag') =>
-    at(launch, `${kind}-120`) - at(launch, `${kind}-rest`);
+    average(launch, `${kind}-120`, part) - average(launch, `${kind}-rest`, part);
   const beyond = (kind: 'lone' | 'wheel' | 'drag') =>
     contrast(launches.map((launch) => added(launch, kind) - added(launch, 'keys')));
   return { lone: beyond('lone'), wheel: beyond('wheel'), drag: beyond('drag') };
@@ -126,7 +137,7 @@ export function penalties(launches: Launch[], part: keyof Timing) {
 export function paired(before: Launch[], after: Launch[], phase: Phase, part: keyof Timing) {
   if (before.length !== after.length) throw new Error('Unpaired launches');
   return contrast(
-    after.map((launch, i) => mean(launch[phase][part]) - mean(before[i]?.[phase][part] ?? [])),
+    after.map((launch, i) => average(launch, phase, part) - average(before[i], phase, part)),
   );
 }
 
@@ -147,20 +158,22 @@ if (import.meta.main) {
       builds.set(name, [...(builds.get(name) ?? []), inputLaunch(trial)]);
     }
   }
+  const all = [...builds.values()].flat();
+  const phases = PHASES.filter((phase) => all.every((launch) => launch[phase]));
   for (const [name, launches] of builds) {
     console.log(`\n${name}, ${launches.length} launches, median / p95 ms`);
     console.table(
-      PHASES.map((phase) => ({
+      phases.map((phase) => ({
         phase,
         ...Object.fromEntries(
           PARTS.map((part) => {
-            const values = launches.flatMap((launch) => launch[phase][part]);
+            const values = launches.flatMap((launch) => launch[phase]?.[part] ?? []);
             return [part, `${median(values).toFixed(1)} / ${p95(values).toFixed(1)}`];
           }),
         ),
       })),
     );
-    if (launches.length < 2) continue;
+    if (launches.length < 2 || phases.length < PHASES.length) continue;
     console.log('Added by 120 Hz output, beyond what it adds to quick keys');
     console.table(
       PARTS.flatMap((part) =>
@@ -176,7 +189,7 @@ if (import.meta.main) {
   if (before && after && before.length > 1) {
     console.log('\naot minus base');
     console.table(
-      PHASES.flatMap((phase) =>
+      phases.flatMap((phase) =>
         PARTS.map((part) => ({ phase, part, ...show(paired(before, after, phase, part)) })),
       ),
     );

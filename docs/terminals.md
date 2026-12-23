@@ -317,7 +317,8 @@ bun scripts/bench/input.ts --rounds=8 --out=/tmp/latty-input.ndjson
 bun scripts/bench/terminals/input-timing.ts /tmp/latty-input.ndjson
 ```
 
-Add `--builds=aot,base` and the `LATTY_BASE_*` variables to compare two builds.
+Add `--builds=aot,base` and the `LATTY_BASE_*` variables to compare two builds. `--phases` limits a
+comparison to the phases it needs, such as `--phases=keys-120,wheel-120,drag-120`.
 
 ### Audit or archive a run
 

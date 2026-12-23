@@ -53,15 +53,17 @@ describe('input timing', () => {
     for (const phase of PHASES)
       expect(new Set(plans.map((plan) => plan.indexOf(phase))).size).toBe(PHASES.length);
     expect(inputPlan('steady')).toBeUndefined();
-    expect(() => inputPlan('input keys-rest')).toThrow();
+    expect(inputPlan(inputMode(1, ['keys-120', 'drag-120']))).toHaveLength(2);
+    expect(() => inputPlan('input keys-rest,keys-rest')).toThrow();
+    expect(() => inputPlan('input taps-rest')).toThrow();
   });
 
   test('splits an input where the program reads it and drops the first', () => {
     const launch = inputLaunch(sample(3, (phase) => (phase === 'drag-120' ? 6 : 2)));
-    expect(launch['drag-120'].toProgram).toHaveLength(INPUTS - 1);
-    for (const value of launch['drag-120'].toProgram) expect(value).toBeCloseTo(6, 3);
-    for (const value of launch['keys-120'].toProgram) expect(value).toBeCloseTo(2, 3);
-    for (const value of launch['drag-120'].total) expect(value).toBeCloseTo(16, 3);
+    expect(launch['drag-120']?.toProgram).toHaveLength(INPUTS - 1);
+    for (const value of launch['drag-120']?.toProgram ?? []) expect(value).toBeCloseTo(6, 3);
+    for (const value of launch['keys-120']?.toProgram ?? []) expect(value).toBeCloseTo(2, 3);
+    for (const value of launch['drag-120']?.total ?? []) expect(value).toBeCloseTo(16, 3);
   });
 
   test('charges an input only for what output adds beyond quick keys', () => {

@@ -7,7 +7,7 @@ import { release } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { digest } from './terminals/builds.ts';
-import { inputLaunch, inputMode, PHASES } from './terminals/input-timing.ts';
+import { inputLaunch, inputMode, PHASES, parsePhases } from './terminals/input-timing.ts';
 import { buildObserver, inputSource, observerSource } from './terminals/instruments.ts';
 import { binary, order, PROBE, program } from './terminals/programs.ts';
 import { trial } from './terminals/trial.ts';
@@ -17,6 +17,7 @@ const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {
     builds: { type: 'string', default: 'aot' },
+    phases: { type: 'string', default: PHASES.join(',') },
     rounds: { type: 'string', default: String(PHASES.length) },
     cols: { type: 'string', default: '93' },
     rows: { type: 'string', default: '23' },
@@ -33,6 +34,7 @@ const out = resolve(values.out);
 const [rounds, cols, rows] = [Number(values.rounds), Number(values.cols), Number(values.rows)];
 if (![rounds, cols, rows].every((n) => Number.isInteger(n) && n > 0) || rounds > 24)
   throw new Error('Expected 1-24 rounds and a grid of whole cells');
+const phases = parsePhases(values.phases);
 const names = values.builds.split(',').map(program);
 if (names.some((name) => name !== 'aot' && name !== 'base'))
   throw new Error('Compare compiled Latty builds only, aot or base');
@@ -53,6 +55,7 @@ const header = JSON.stringify({
   cols,
   rows,
   rounds,
+  phases,
   names,
   builds,
   probe: await digest(PROBE),
@@ -77,7 +80,7 @@ const schedule = Array.from({ length: rounds }, (_, round) =>
   order(targets, round).map((target) => ({ round, target })),
 ).flat();
 for (const { round, target } of schedule.slice(done)) {
-  const mode = inputMode(round);
+  const mode = inputMode(round, phases);
   const row = { round: round + 1, mode, ...(await trial(target, { mode, observer, cols, rows })) };
   // A rejected launch stays out of the report, and --resume repeats it.
   inputLaunch(object(row));
