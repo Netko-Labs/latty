@@ -289,6 +289,36 @@ setups. Rio uses logical pixels. If the probe rejects its grid, adjust
 Pass the [large window run](benchmarks/README.md#window-dimensions) after the HTML output
 path to include both window sizes. Select any terminal name to compare with Latty.
 
+### Time keys, wheel and drags
+
+[`input.ts`](../scripts/bench/input.ts) compares inputs in one launch, each at rest and during
+full-screen output at 120 Hz.
+
+| Phase | Input | Gap after the last echo |
+| --- | --- | ---: |
+| `keys` | a key | 48–86 ms |
+| `lone` | a key | 302–420 ms |
+| `wheel` | one wheel notch, up then down | 48–86 ms |
+| `drag` | a move with the button held, left then right | 48–86 ms |
+
+The [probe](../crates/latty-engine/examples/terminal_probe/input.rs) turns on mouse reporting,
+so a notch or a drag reaches it through the PTY like a key. It answers each one with the next
+marker. This does not time Latty's own scrollback or selection. Real drags and touchpad scrolling
+send events faster, and Mirin repeats a held drag every 16 ms, which these events do not trigger.
+
+Every phase opens with a 400 ms pause, so its first input is not scored. The order of the
+phases rotates, and eight rounds put each phase in every place once. The [poster](../scripts/bench/terminals/input.swift)
+sends events to Latty's process alone and never moves the pointer. It uses two private CoreGraphics
+details to address mouse events to a window, and stops if macOS no longer offers them.
+
+```sh
+export LATTY_AOT="$APP/latty" LATTY_ENGINE="$APP/latty-engine" LATTY_METAL_HOST="$APP/mirin-metal-host"
+bun scripts/bench/input.ts --rounds=8 --out=/tmp/latty-input.ndjson
+bun scripts/bench/terminals/input-timing.ts /tmp/latty-input.ndjson
+```
+
+Add `--builds=aot,base` and the `LATTY_BASE_*` variables to compare two builds.
+
 ### Audit or archive a run
 
 ```sh

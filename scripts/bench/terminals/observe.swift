@@ -4,11 +4,6 @@ import AppKit
 import Foundation
 import ScreenCaptureKit
 
-private struct Problem: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
-}
-
 private struct Frames: Encodable {
     var ratio: Double
     var hz: Int
@@ -26,13 +21,16 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var frames: Frames
     private var latest = -1
     private let bits: Int
+    private let plan: InputPlan?
     private var expected = 0
     private var fault: String?
     private var stopped = false
 
-    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int, framesPerPhase: Int, both: Bool) {
-        groups = both ? 3 : 2
-        bits = framesPerPhase > 120 || both ? 13 : 10
+    init(_ app: NSRunningApplication, _ n: Int, _ hz: Int, framesPerPhase: Int, both: Bool,
+         plan: InputPlan?) {
+        groups = plan?.phases.count ?? (both ? 3 : 2)
+        bits = framesPerPhase > 120 || both || plan != nil ? 13 : 10
+        self.plan = plan
         owner = app
         count = n
         var clock = mach_timebase_info_data_t()
@@ -74,11 +72,21 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         // Each group starts with a calibration marker. Never send a key
         // after the final echo of a group, or during the redraw phases.
         let size = count + 1
+        if let plan, id < groups * size, plan.kind(of: id) == .drag {
+            // Press halfway through the pause before the first drag.
+            if plan.isCalibration(id) {
+                queue.asyncAfter(deadline: .now() + .milliseconds(plan.delay(after: id) / 2)) {
+                    [weak self] in self?.hold(true)
+                }
+            } else if plan.isLast(id) {
+                hold(false)
+            }
+        }
         guard count > 0, id == expected, id < groups * size, id % size < count else { return }
         expected = (id + 1) % size == count ? id + 2 : id + 1
         // Use the same inter-key delays at both background rates.
         let index = id >= 2 * size ? id - size : id
-        let delay = 47 + ((index * 73) % 41)
+        let delay = plan?.delay(after: id) ?? 47 + ((index * 73) % 41)
         queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
             self?.press(after: id)
         }
@@ -86,23 +94,27 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     private func press(after id: Int) {
         guard !stopped, fault == nil else { return }
-        guard latest == id, !owner.isTerminated,
-              let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
+        guard latest == id, !owner.isTerminated else {
             fault = "Lost the benchmark window or marker"
             return
         }
-        down.flags = []
-        up.flags = []
-        let pid = owner.processIdentifier
         guard owner.isActive else {
-            fault = "The terminal lost focus during a key probe"
+            fault = "The terminal lost focus during an input probe"
             return
         }
-        let at = mach_absolute_time()
-        down.postToPid(pid)
-        up.postToPid(pid)
+        guard let at = plan.map({ $0.post(id + 1) }) ?? InputPlan.key(owner.processIdentifier) else {
+            fault = "Could not create an input event"
+            return
+        }
         frames.keys.append([UInt64(id+1), at])
+    }
+
+    private func hold(_ isDown: Bool) {
+        guard !stopped, fault == nil else { return }
+        guard owner.isActive, plan?.hold(isDown) == true else {
+            fault = "Could not press the button in the benchmark window"
+            return
+        }
     }
 
     // Find the guard strips in the middle of the window. Estimate the cell
@@ -191,8 +203,10 @@ private struct Observe {
         let playback = args[2] == "--playback"
         let count = playback ? 0 : (Int(args[2]) ?? -1)
         let both = args.count == 6 && args[5] == "--both" && !playback
-        guard args.count == 5 || both, let length = Int(args[4]),
-              (playback && length == 800) || (count == 6 && length == 24)
+        let input = args.count == 7 && args[5] == "--input" ? args[6] : nil
+        guard args.count == 5 || both || input != nil, let length = Int(args[4]),
+              (input != nil && count > 0 && length == 0)
+                || (playback && length == 800) || (count == 6 && length == 24)
                 || (count == 30 && [120, 800].contains(length)) else {
             throw Problem("Expected key count, run directory and visual sample count")
         }
@@ -222,8 +236,11 @@ private struct Observe {
             return content.displays.contains { $0.displayID == id && $0.frame.contains(
                 CGPoint(x: window.frame.midX, y: window.frame.midY)) }
         }
+        let plan = try input.map {
+            try InputPlan($0, count: count, pid: pid, window: window.windowID, frame: window.frame)
+        }
         let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0,
-                            framesPerPhase: length, both: both)
+                            framesPerPhase: length, both: both, plan: plan)
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let stream = SCStream(filter: filter, configuration: config, delegate: reader)
         try stream.addStreamOutput(reader, type: .screen, sampleHandlerQueue: reader.queue)
@@ -233,7 +250,7 @@ private struct Observe {
         let start = ProcessInfo.processInfo.systemUptime
         while !FileManager.default.fileExists(atPath: dir.appendingPathComponent("finish").path) {
             let elapsed = ProcessInfo.processInfo.systemUptime - start
-            if elapsed > 52 || app.isTerminated { throw Problem("Terminal stopped responding") }
+            if elapsed > (plan == nil ? 52 : 80) || app.isTerminated { throw Problem("Terminal stopped responding") }
             _ = try reader.result(stopping: false)
             try await Task.sleep(nanoseconds: 25_000_000)
         }

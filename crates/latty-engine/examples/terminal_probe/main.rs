@@ -1,5 +1,6 @@
 //! The real program launched in each terminal by scripts/bench/terminals.ts.
 //! Handshakes and JSON never travel through the terminal under test.
+mod input;
 mod pressure;
 mod tty;
 mod visual;
@@ -48,6 +49,9 @@ fn run(dir: &Path) -> io::Result<()> {
         write(dir, "result", result)?;
         tty.send(b"\x1b]0;complete\x07")?;
         return wait(dir, "close");
+    }
+    if let Some(plan) = mode.strip_prefix("input ") {
+        return input::run(dir, &mut tty, wall.as_millis(), plan);
     }
     let quick = mode.contains("quick");
     let visual = mode.contains("visual");

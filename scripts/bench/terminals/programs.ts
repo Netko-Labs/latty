@@ -24,11 +24,11 @@ export function program(name: string): Program {
 
 // Position balance for every N rounds. Reverse the design in a second block
 // for odd N. With two builds this is AB, BA, AB, BA.
-export function order(names: Program[], index: number): Program[] {
+export function order<T>(names: T[], index: number): T[] {
   const count = names.length;
   const ids = names.map((_, i) => {
     const shift = i % 2 ? (i + 1) / 2 : count - i / 2;
-    return names[(index + shift) % count] as Program;
+    return names[(index + shift) % count] as T;
   });
   return count % 2 && Math.floor(index / count) % 2 ? ids.reverse() : ids;
 }
