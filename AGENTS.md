@@ -1,7 +1,7 @@
-# CLAUDE.md - Latty
+# AGENTS.md - Latty
 
 A terminal for macOS and Linux, and Dashi's Terminal. Read `README.md` for how the pieces fit and
-`tasks/todo.md` for what is next. Keep `CLAUDE.md` and `AGENTS.md` identical.
+`tasks/todo.md` for what is next. `CLAUDE.md` only imports this file.
 
 ## Constraints
 
