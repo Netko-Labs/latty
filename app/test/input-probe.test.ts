@@ -5,24 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INPUTS, inputMode, inputPlan } from '../../scripts/bench/terminals/input-timing.ts';
 import { PROBE } from '../../scripts/bench/terminals/programs.ts';
-
-const ENGINE =
-  process.env.LATTY_ENGINE ?? join(import.meta.dir, '../../target/release/latty-engine');
-const [COLS, ROWS, BITS] = [93, 23, 13];
-const BAND = Math.floor(COLS / (BITS + 4));
-
-type Span = { x: number; w: number; bg?: string };
-
-/** The ID in a marker row, or null for any other row. */
-function decode(spans: Span[]): number | null {
-  const left = Math.floor((COLS - (BITS + 2) * BAND) / 2);
-  const colours = Array.from({ length: BITS + 2 }, (_, band) => {
-    const x = left + band * BAND;
-    return spans.find((span) => span.x <= x && x < span.x + span.w)?.bg;
-  });
-  if (colours[0] !== '#f62020' || colours.at(-1) !== '#f62020') return null;
-  return colours.slice(1, -2).reduce((id, bg) => id * 2 + (bg === '#20f032' ? 1 : 0), 0);
-}
+import { COLS, canProbe, decode, ENGINE, ROWS } from './probe.ts';
 
 /** What the app sends for the input that asks for marker `id`. */
 function input(phase: string, id: number) {
@@ -33,7 +16,7 @@ function input(phase: string, id: number) {
   return { t: 'key', key: 'a', text: 'a' };
 }
 
-test.skipIf(!existsSync(PROBE) || !existsSync(ENGINE))(
+test.skipIf(!canProbe)(
   'every phase answers each input with its own marker',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'latty-input-'));

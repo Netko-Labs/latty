@@ -5,6 +5,7 @@ import { INPUTS, inputPlan } from './input-timing.ts';
 import { scheduledFrames } from './markers.ts';
 import { cost, guiPid, sample } from './processes.ts';
 import { type Binary, launch, ROOT } from './programs.ts';
+import { STREAM_FRAMES, streamPlan } from './stream-timing.ts';
 
 const parser = ['idle', 'queries', 'plain', 'logs', 'tui'];
 
@@ -51,9 +52,11 @@ export async function trial(target: Binary, settings: Options) {
   const both = settings.mode.includes('busy-both');
   const visual = ['keys', 'busy', ...(both ? ['busy120'] : []), 'rows', 'screen', 'fast'];
   const input = inputPlan(settings.mode);
+  const stream = streamPlan(settings.mode);
+  const posted = input ?? stream;
   const phases = recovery
     ? recoveryPhases()
-    : (input ?? [
+    : (posted ?? [
         ...(settings.mode.includes('parser') ? parser : []),
         ...(settings.mode.includes('steady')
           ? ['warm', 'steady', ...(settings.mode.includes('load120') ? ['load120', 'rest'] : [])]
@@ -99,8 +102,8 @@ export async function trial(target: Binary, settings: Options) {
       !Number.isSafeInteger(wall) ||
       wall < started ||
       wall > Date.now() + 20 ||
-      count !== (input ? INPUTS : quick ? 6 : 30) ||
-      frames !== (input ? 0 : scheduledFrames(settings.mode)) ||
+      count !== (stream ? 0 : input ? INPUTS : quick ? 6 : 30) ||
+      frames !== (stream ? STREAM_FRAMES : input ? 0 : scheduledFrames(settings.mode)) ||
       JSON.stringify(phases) !== JSON.stringify(announced)
     )
       throw new Error('Invalid workload configuration');
@@ -132,11 +135,11 @@ export async function trial(target: Binary, settings: Options) {
     );
     const cases: Record<string, unknown> = {};
     for (const name of phases) {
-      if (name === 'keys' || (input && !observer)) {
+      if (name === 'keys' || (posted && !observer)) {
         if (!settings.observer) throw new Error('Missing macOS window observer');
         const args = [settings.observer, String(gui), String(count), dir, String(frames)];
         if (both) args.push('--both');
-        if (input) args.push('--input', input.join(','));
+        if (posted) args.push(stream ? '--stream' : '--input', posted.join(','));
         observer = Bun.spawn(args, {
           stdin: 'ignore',
           stdout: 'ignore',
