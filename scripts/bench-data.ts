@@ -20,8 +20,10 @@ if (!(await Bun.file(archive).exists())) {
   console.log(`Fetching ${pin.archive} from ${pin.release}`);
   await mkdir(CACHE, { recursive: true });
   const partial = join(CACHE, 'partial');
-  // gh signs in: the repository is private.
-  await $`gh release download ${pin.release} --repo Netko-Labs/latty --pattern ${pin.archive} --output ${partial} --clobber`;
+  const url = `https://github.com/Netko-Labs/latty/releases/download/${pin.release}/${pin.archive}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  await Bun.write(partial, response);
   const actual = await sha256(partial);
   if (actual !== pin.sha256)
     throw new Error(`${pin.archive}: expected SHA-256 ${pin.sha256}, got ${actual}`);
