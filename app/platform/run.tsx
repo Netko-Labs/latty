@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { hostTextAntialiasing, setAppearanceSource, TextSelectionLook } from '@dashios/ui';
 import { render, spawnNativeHost } from '@mirinjs/metal';
+import { hostPath } from '@mirinjs/metal-host';
 import type { ReactElement } from 'react';
 import { paths } from '../launch.ts';
 import { hostClipboard } from './clipboard.ts';
@@ -11,14 +12,14 @@ import { hostAppearance } from './lib/appearance.ts';
 import { MenuHostContext } from './menus.ts';
 import type { AppOptions, AppWindow } from './types.ts';
 
-/** `--host PATH`, else a path among the arguments, else `LATTY_METAL_HOST`, else the bundled or pinned host. */
+/** `--host PATH`, else a path among the arguments, else `LATTY_METAL_HOST`, else the bundled host or npm's. */
 export function hostBinary(
   argv: readonly string[] = Bun.argv.slice(2),
   env: Record<string, string | undefined> = process.env,
 ): string {
   const flag = argv.indexOf('--host');
   const named = flag >= 0 ? argv[flag + 1] : argv.find((arg) => arg.includes('/'));
-  return named ?? env.LATTY_METAL_HOST ?? paths.host;
+  return named ?? env.LATTY_METAL_HOST ?? paths.host ?? hostPath();
 }
 
 export function runApp(
@@ -27,7 +28,7 @@ export function runApp(
 ): AppWindow {
   if (!existsSync(options.host)) {
     console.error(
-      `${options.title}: no Metal host at ${options.host}; run \`bun run host\` or set LATTY_METAL_HOST`,
+      `${options.title}: no Metal host at ${options.host}; check --host and LATTY_METAL_HOST`,
     );
     process.exit(1);
   }

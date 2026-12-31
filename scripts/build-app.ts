@@ -1,15 +1,15 @@
 /** Build a local release folder containing the driver and both native programs. */
 import { copyFile, cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { hostPath } from '@mirinjs/metal-host';
 import { $ } from 'bun';
 import { cargoBinary } from './cargo.ts';
-import { buildHost } from './host.ts';
 
 const root = join(import.meta.dir, '..');
 const dest = join(root, 'target/app');
 
 const engine = await cargoBinary(root, 'latty-engine');
-const renderer = await buildHost();
+const renderer = hostPath();
 await mkdir(dest, { recursive: true });
 const staging = await mkdtemp(join(dest, '.build-'));
 try {

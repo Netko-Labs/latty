@@ -48,17 +48,14 @@ updates appeared, how far apart they were and how long the writes took to appear
 You need Bun 1.5.0 and rustup, which picks up the pinned Rust version by itself. Zig is fetched,
 pinned, into `.deps/`. The app draws through
 [mirin](https://github.com/Netko-Labs/mirin) with [Dashi](https://github.com/Netko-Labs/dashiOS)'s
-components, both from npm. Mirin's native host is not on npm: `bun run host` builds it from the
-commit in `mirin.json`, which has to match the Metal version in `package.json`. Building the host
-on Linux needs [Mirin's system packages](https://github.com/Netko-Labs/mirin/blob/main/packages/docs/content/docs/quickstart.mdx).
-On macOS it needs Xcode with its Metal Toolchain.
+components, both from npm, as is Mirin's native host, prebuilt for your platform.
+On Linux the host needs glibc 2.35 or newer, a Vulkan driver, fontconfig, FreeType, xcb and xkbcommon.
 
 ```sh
 bun install
 bun run libghostty    # once, about 2 min plus a 60 MB download
 bun run bench-data    # once, 45 MB: the raw trials the report tests read (needs gh, signed in)
 cargo build --release
-bun run host          # once per Mirin version, about a minute
 bun start
 bun run check
 ```

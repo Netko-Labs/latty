@@ -6,7 +6,8 @@
       "name": "latty",
       "dependencies": {
         "@dashios/ui": "0.10.1-next.5",
-        "@mirinjs/metal": "0.1.0-alpha.12",
+        "@mirinjs/metal": "0.1.0-alpha.15",
+        "@mirinjs/metal-host": "0.1.0-alpha.5",
         "react": "^19.2.0",
       },
       "devDependencies": {
@@ -18,8 +19,8 @@
     },
   },
   "overrides": {
-    "@mirinjs/metal": "0.1.0-alpha.12",
-    "@mirinjs/metal-ui": "0.2.0-alpha.12",
+    "@mirinjs/metal": "0.1.0-alpha.15",
+    "@mirinjs/metal-ui": "0.2.0-alpha.15",
   },
   "packages": {
     "@biomejs/biome": ["@biomejs/biome@2.2.4", "", { "optionalDependencies": { "@biomejs/cli-darwin-arm64": "2.2.4", "@biomejs/cli-darwin-x64": "2.2.4", "@biomejs/cli-linux-arm64": "2.2.4", "@biomejs/cli-linux-arm64-musl": "2.2.4", "@biomejs/cli-linux-x64": "2.2.4", "@biomejs/cli-linux-x64-musl": "2.2.4", "@biomejs/cli-win32-arm64": "2.2.4", "@biomejs/cli-win32-x64": "2.2.4" }, "bin": { "biome": "bin/biome" } }, "sha512-TBHU5bUy/Ok6m8c0y3pZiuO/BZoY/OcGxoLlrfQof5s8ISVwbVBdFINPQZyFfKwil8XibYWb7JMwnT8wT4WVPg=="],
@@ -42,9 +43,21 @@
 
     "@dashios/ui": ["@dashios/ui@0.10.1-next.5", "", { "dependencies": { "@mirinjs/metal": "0.1.0-alpha.2", "@mirinjs/metal-ui": "0.2.0-alpha.2", "react": "^19.2.0" } }, "sha512-0ITixhrpwMpUicGB2AqPvkkl8mCqxRZroH3SDKgNmkpuP5uZ7w/LD2Uau4RbcxvHPG/1Wy9hAMVrZOTGo69x7w=="],
 
-    "@mirinjs/metal": ["@mirinjs/metal@0.1.0-alpha.12", "", { "dependencies": { "@types/react-reconciler": "^0.32.0", "react-reconciler": "^0.33.0" }, "peerDependencies": { "react": "^19.0.0" }, "bin": { "mirin-metal": "src/cli.ts" } }, "sha512-1Mkmh8KBVQu+wHsNC5o27w7XlunKSP+g/gMqzNNaPF+VoOl6FYwE9y8RJi9mk1ICk57omBbRxVPhljiFTDVOEw=="],
+    "@mirinjs/metal": ["@mirinjs/metal@0.1.0-alpha.15", "", { "dependencies": { "@types/react-reconciler": "^0.32.0", "react-reconciler": "^0.33.0" }, "peerDependencies": { "react": "^19.0.0" }, "bin": { "mirin-metal": "src/cli.ts" } }, "sha512-ffNGpzLJPOO8LQkhUhdqIsdmuen9vEq2tRfvr9kaydezfmNdW0f8jy+UjOkUeNa2pRQElVe0IpGGr2YLptYXZQ=="],
 
-    "@mirinjs/metal-ui": ["@mirinjs/metal-ui@0.2.0-alpha.12", "", { "dependencies": { "@mirinjs/metal": "0.1.0-alpha.12", "lucide": "1.64.0" }, "peerDependencies": { "react": "^19.0.0" } }, "sha512-lwERQ7sOZqCon9VxC4P6SVv9Xv88vibovdo90kspNL3WhHCcQlZyP2PFccyf1zswGbvV2ruVud3K0zSAdddRsA=="],
+    "@mirinjs/metal-host": ["@mirinjs/metal-host@0.1.0-alpha.5", "", { "optionalDependencies": { "@mirinjs/metal-host-darwin-arm64": "0.1.0-alpha.5", "@mirinjs/metal-host-darwin-x64": "0.1.0-alpha.5", "@mirinjs/metal-host-linux-arm64": "0.1.0-alpha.5", "@mirinjs/metal-host-linux-x64": "0.1.0-alpha.5", "@mirinjs/metal-host-win32-x64": "0.1.0-alpha.5" } }, "sha512-gnxX76msWgNZDf9n3o1UDJ38f5XC23bbnP01B5oq7BijVCIZJafIUiKGwxQ/vW/b+blDZsuAM3zHyGEqVgRp0g=="],
+
+    "@mirinjs/metal-host-darwin-arm64": ["@mirinjs/metal-host-darwin-arm64@0.1.0-alpha.5", "", { "os": "darwin", "cpu": "arm64" }, "sha512-sMfBY6TxHyGtSgkc5Eh4D5VUO6uA137bngrwwhKIivD7XU0exPwmG5Wjs8xIkDdBs4LVTnoLr34uxsIv7VlF4A=="],
+
+    "@mirinjs/metal-host-darwin-x64": ["@mirinjs/metal-host-darwin-x64@0.1.0-alpha.5", "", { "os": "darwin", "cpu": "x64" }, "sha512-t7kjpx5TyGLnHTuRvNbPN+Co5SlQxjDYG2JlDXqVcCEdooyxt9c/tLT7cbliJG9FdH3gNrVgjj5YkfmV56hc8g=="],
+
+    "@mirinjs/metal-host-linux-arm64": ["@mirinjs/metal-host-linux-arm64@0.1.0-alpha.5", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-JOMQOFh7X8vGlov+qErdvpbrNqfVPea3yw2XSuDibZ3YVCmC0h7z/5CIYwJA1nRV4XO34XtK7QsioTwlZ0IENw=="],
+
+    "@mirinjs/metal-host-linux-x64": ["@mirinjs/metal-host-linux-x64@0.1.0-alpha.5", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-z1Vd9f8E8Cr8ZuvWV6HnpdjViZbF+WyLNACF0WRR34471Pnatpw76OsoJR9v8ldYBxm8J4ouOw1mWmp6n2gi7A=="],
+
+    "@mirinjs/metal-host-win32-x64": ["@mirinjs/metal-host-win32-x64@0.1.0-alpha.5", "", { "os": "win32", "cpu": "x64" }, "sha512-THAyuj8TFGJMu5cGzLrX9E0V67N+ZdkjL096nrVQBJI9C4lBWttAE8YTUp3tw/lIPWMETiyaxgBHF2ZIwrUq6A=="],
+
+    "@mirinjs/metal-ui": ["@mirinjs/metal-ui@0.2.0-alpha.15", "", { "dependencies": { "@mirinjs/metal": "0.1.0-alpha.15", "lucide": "1.64.0" }, "peerDependencies": { "react": "^19.0.0" } }, "sha512-S9BKHtVTeTyO155DULnE/deDEGtzJGzIHTBiNnZiFb9CBWm6cLVKQgoY02Hdr+GZWq4v58G8VNiG6bLbZz3RcQ=="],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
