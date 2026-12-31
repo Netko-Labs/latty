@@ -1,6 +1,7 @@
 /** Launch one isolated process. No saved workspaces, personal shell or installed plugins. */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { hostPath } from '@mirinjs/metal-host';
 
 export const ROOT = resolve(import.meta.dir, '../../..');
 export const PROBE = join(ROOT, 'target/release/examples/terminal_probe');
@@ -105,9 +106,7 @@ export function binary(name: Program, apps: string) {
       : (process.env.LATTY_ENGINE ?? fallback('target/release/latty-engine'));
     if (!engine) throw new Error('Set LATTY_BASE_ENGINE to compare an earlier engine');
     const host =
-      (before ? process.env.LATTY_BASE_HOST : null) ??
-      process.env.LATTY_METAL_HOST ??
-      fallback('.deps/metal-host/mirin-metal-host');
+      (before ? process.env.LATTY_BASE_HOST : null) ?? process.env.LATTY_METAL_HOST ?? hostPath();
     const entry =
       before && process.env.LATTY_BASE_APP
         ? resolve(process.env.LATTY_BASE_APP)

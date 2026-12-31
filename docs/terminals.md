@@ -248,7 +248,6 @@ building the current ones. Use absolute paths for `BASE_ENGINE` and `BASE_HOST`.
 bun install --frozen-lockfile
 bun run libghostty
 cargo build --release --locked --bin latty-engine --example terminal_probe
-bun run host
 cargo test --locked --example terminal_probe
 ```
 

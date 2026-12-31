@@ -10,7 +10,8 @@ export function launchPaths(root: string, executable?: string) {
     engines: executable
       ? [join(dir, 'latty-engine')]
       : [join(dir, 'target/release/latty-engine'), join(dir, 'target/debug/latty-engine')],
-    host: join(dir, executable ? 'mirin-metal-host' : '.deps/metal-host/mirin-metal-host'),
+    /** Beside a compiled app. A checkout asks npm's package instead. */
+    host: executable ? join(dir, 'mirin-metal-host') : null,
   };
 }
 
