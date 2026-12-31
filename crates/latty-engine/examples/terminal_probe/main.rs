@@ -2,6 +2,7 @@
 //! Handshakes and JSON never travel through the terminal under test.
 mod input;
 mod pressure;
+mod stream;
 mod tty;
 mod visual;
 mod workload;
@@ -52,6 +53,9 @@ fn run(dir: &Path) -> io::Result<()> {
     }
     if let Some(plan) = mode.strip_prefix("input ") {
         return input::run(dir, &mut tty, wall.as_millis(), plan);
+    }
+    if let Some(plan) = mode.strip_prefix("stream ") {
+        return stream::run(dir, &mut tty, wall.as_millis(), plan);
     }
     let quick = mode.contains("quick");
     let visual = mode.contains("visual");

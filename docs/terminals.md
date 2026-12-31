@@ -320,6 +320,27 @@ bun scripts/bench/terminals/input-timing.ts /tmp/latty-input.ndjson
 Add `--builds=aot,base` and the `LATTY_BASE_*` variables to compare two builds. `--phases` limits a
 comparison to the phases it needs, such as `--phases=keys-120,wheel-120,drag-120`.
 
+### Count what scrolling and dragging cost a stream
+
+`--test=stream` numbers every update of a 4.5-second full-screen stream at 120 Hz and counts the
+ones that reach the screen. Each launch runs the stream three times, in rotating order.
+
+| Phase | Events, about 110 a second |
+| --- | --- |
+| `still` | none |
+| `scroll` | precise two-way scrolling, as from a trackpad |
+| `drag` | a held button moving across the window and back |
+
+The [probe](../crates/latty-engine/examples/terminal_probe/stream.rs) reads the mouse reports and
+does nothing with them, so the phases differ in their input alone. The report gives missed updates
+in percent, gaps over 20 ms per second, the mean delay from write to screen, and CPU for the app and
+its host. The capture runs throughout, so compare the CPU of two builds, not its absolute value.
+
+```sh
+bun scripts/bench/input.ts --test=stream --builds=aot,base --rounds=12 --out=/tmp/latty-stream.ndjson
+bun scripts/bench/terminals/stream-timing.ts /tmp/latty-stream.ndjson
+```
+
 ### Audit or archive a run
 
 ```sh

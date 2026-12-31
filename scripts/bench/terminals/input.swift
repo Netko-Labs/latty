@@ -3,11 +3,6 @@
 import AppKit
 import Foundation
 
-struct Problem: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
-}
-
 /// The phases in the order they run. IDs count one calibration marker and
 /// then every input of a phase, as in the probe's input.rs.
 struct InputPlan {
@@ -16,37 +11,21 @@ struct InputPlan {
     // A host may treat the first 250 ms after a key differently. Quick inputs
     // stay well inside that time and lone keys well outside it.
     private static let settle = 400
-    // AppKit finds a mouse event's window by this field, and drops the event
-    // without it. The public CGEventField names do not include it.
-    private static let windowField = CGEventField(rawValue: 51)
-    private typealias SetLocation = @convention(c) (CGEvent, CGPoint) -> Void
 
     let phases: [Kind]
     private let size: Int
-    private let pid: pid_t
-    private let window: Int64
-    private let frame: CGRect
-    private let setLocation: SetLocation
-    private let windowField: CGEventField
+    private let pointer: Pointer
 
-    init(_ names: String, count: Int, pid: pid_t, window: CGWindowID, frame: CGRect) throws {
+    init(_ names: String, count: Int, pointer: Pointer) throws {
         phases = try names.split(separator: ",").map { name in
             guard let kind = Kind(rawValue: String(name.prefix { $0 != "-" })) else {
                 throw Problem("Unknown input phase \(name)")
             }
             return kind
         }
-        let anyImage = UnsafeMutableRawPointer(bitPattern: -2)
-        guard !phases.isEmpty, let field = Self.windowField,
-              let symbol = dlsym(anyImage, "CGEventSetWindowLocation") else {
-            throw Problem("This macOS cannot target mouse events at a window")
-        }
+        guard !phases.isEmpty else { throw Problem("Expected an input phase") }
         size = count + 1
-        self.pid = pid
-        self.window = Int64(window)
-        self.frame = frame
-        setLocation = unsafeBitCast(symbol, to: SetLocation.self)
-        windowField = field
+        self.pointer = pointer
     }
 
     func kind(of id: Int) -> Kind { phases[id / size] }
@@ -64,18 +43,18 @@ struct InputPlan {
     func post(_ id: Int) -> UInt64? {
         let isOdd = id % size % 2 == 1
         switch kind(of: id) {
-        case .keys, .lone: return Self.key(pid)
+        case .keys, .lone: return Self.key(pointer.pid)
         case .wheel:
             let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
                                 wheel1: isOdd ? 1 : -1, wheel2: 0, wheel3: 0)
-            return send(event, x: 0.5)
-        case .drag: return mouse(.leftMouseDragged, x: isOdd ? 0.35 : 0.65)
+            return pointer.send(event, x: 0.5)
+        case .drag: return pointer.mouse(.leftMouseDragged, x: isOdd ? 0.35 : 0.65)
         }
     }
 
     /// Hold or release the button around a phase of drags.
     func hold(_ isDown: Bool) -> Bool {
-        mouse(isDown ? .leftMouseDown : .leftMouseUp, x: 0.5) != nil
+        pointer.hold(isDown)
     }
 
     static func key(_ pid: pid_t) -> UInt64? {
@@ -88,25 +67,6 @@ struct InputPlan {
         let at = mach_absolute_time()
         down.postToPid(pid)
         up.postToPid(pid)
-        return at
-    }
-
-    private func mouse(_ type: CGEventType, x: CGFloat) -> UInt64? {
-        let event = CGEvent(mouseEventSource: nil, mouseType: type,
-                            mouseCursorPosition: .zero, mouseButton: .left)
-        event?.setIntegerValueField(.mouseEventClickState, value: 1)
-        return send(event, x: x)
-    }
-
-    private func send(_ event: CGEvent?, x: CGFloat) -> UInt64? {
-        guard let event else { return nil }
-        let local = CGPoint(x: frame.width * x, y: frame.height / 2)
-        event.flags = []
-        event.location = CGPoint(x: frame.minX + local.x, y: frame.minY + local.y)
-        event.setIntegerValueField(windowField, value: window)
-        setLocation(event, local)
-        let at = mach_absolute_time()
-        event.postToPid(pid)
         return at
     }
 }

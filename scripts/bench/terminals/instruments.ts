@@ -4,7 +4,10 @@ import { ROOT } from './programs.ts';
 
 export const counterSource = join(import.meta.dir, 'usage.c');
 export const observerSource = join(import.meta.dir, 'observe.swift');
-export const inputSource = join(import.meta.dir, 'input.swift');
+/** Compiled into the observer to post events. */
+export const posterSources = ['pointer.swift', 'input.swift', 'stream.swift'].map((name) =>
+  join(import.meta.dir, name),
+);
 
 export function buildMeter() {
   const meter = join(ROOT, 'target/release/latty-process-usage');
@@ -27,7 +30,7 @@ export function buildObserver() {
       '-target',
       `${arch() === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos14.0`,
       observerSource,
-      inputSource,
+      ...posterSources,
       '-o',
       observer,
     ],

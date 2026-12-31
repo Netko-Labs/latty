@@ -22,15 +22,17 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var latest = -1
     private let bits: Int
     private let plan: InputPlan?
+    private let load: StreamPlan?
     private var expected = 0
     private var fault: String?
     private var stopped = false
 
     init(_ app: NSRunningApplication, _ n: Int, _ hz: Int, framesPerPhase: Int, both: Bool,
-         plan: InputPlan?) {
+         plan: InputPlan?, load: StreamPlan?) {
         groups = plan?.phases.count ?? (both ? 3 : 2)
         bits = framesPerPhase > 120 || both || plan != nil ? 13 : 10
         self.plan = plan
+        self.load = load
         owner = app
         count = n
         var clock = mach_timebase_info_data_t()
@@ -44,7 +46,10 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     func result(stopping: Bool) throws -> Frames {
         try queue.sync {
-            if stopping { stopped = true }
+            if stopping {
+                stopped = true
+                load?.stop()
+            }
             if let fault { throw Problem(fault) }
             return frames
         }
@@ -68,6 +73,7 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         latest = id
         if !owner.isActive { frames.inactiveFrames += 1 }
         frames.events.append([UInt64(id), time, arrival])
+        load?.follow(id, on: queue) { [weak self] in self?.stream() }
         // Each key has to be acknowledged on screen before we send another.
         // Each group starts with a calibration marker. Never send a key
         // after the final echo of a group, or during the redraw phases.
@@ -107,6 +113,16 @@ private final class Reader: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             return
         }
         frames.keys.append([UInt64(id+1), at])
+    }
+
+    private func stream() {
+        guard !stopped, fault == nil else { return }
+        guard owner.isActive, let at = load?.post() else {
+            load?.stop()
+            fault = "Could not scroll or drag in the benchmark window"
+            return
+        }
+        frames.keys.append([UInt64(latest), at])
     }
 
     private func hold(_ isDown: Bool) {
@@ -204,8 +220,10 @@ private struct Observe {
         let count = playback ? 0 : (Int(args[2]) ?? -1)
         let both = args.count == 6 && args[5] == "--both" && !playback
         let input = args.count == 7 && args[5] == "--input" ? args[6] : nil
-        guard args.count == 5 || both || input != nil, let length = Int(args[4]),
+        let streams = args.count == 7 && args[5] == "--stream" ? args[6] : nil
+        guard args.count == 5 || both || input != nil || streams != nil, let length = Int(args[4]),
               (input != nil && count > 0 && length == 0)
+                || (streams != nil && count == 0 && length == 540)
                 || (playback && length == 800) || (count == 6 && length == 24)
                 || (count == 30 && [120, 800].contains(length)) else {
             throw Problem("Expected key count, run directory and visual sample count")
@@ -236,11 +254,13 @@ private struct Observe {
             return content.displays.contains { $0.displayID == id && $0.frame.contains(
                 CGPoint(x: window.frame.midX, y: window.frame.midY)) }
         }
-        let plan = try input.map {
-            try InputPlan($0, count: count, pid: pid, window: window.windowID, frame: window.frame)
+        func pointer() throws -> Pointer {
+            try Pointer(pid: pid, window: window.windowID, frame: window.frame)
         }
+        let plan = try input.map { try InputPlan($0, count: count, pointer: pointer()) }
+        let load = try streams.map { try StreamPlan($0, size: length, pointer: pointer()) }
         let reader = Reader(app, count, display?.maximumFramesPerSecond ?? 0,
-                            framesPerPhase: length, both: both, plan: plan)
+                            framesPerPhase: length, both: both, plan: plan, load: load)
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let stream = SCStream(filter: filter, configuration: config, delegate: reader)
         try stream.addStreamOutput(reader, type: .screen, sampleHandlerQueue: reader.queue)
