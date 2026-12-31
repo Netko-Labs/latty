@@ -14,7 +14,7 @@ test('compiled windows use the folder of the executable, including spaces', () =
 test('development launches keep the original entry and release/debug lookup order', () => {
   expect(launchPaths('/work/latty')).toEqual({
     integration: '/work/latty/integration',
-    host: '/work/mirin/crates/mirin-metal/target/release/mirin-metal-host',
+    host: '/work/latty/.deps/metal-host/mirin-metal-host',
     engines: ['/work/latty/target/release/latty-engine', '/work/latty/target/debug/latty-engine'],
   });
   expect(windowCommand([], '/bin/bun', '/work/latty/app/main.tsx')).toEqual([

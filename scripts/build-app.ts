@@ -2,34 +2,14 @@
 import { copyFile, cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { $ } from 'bun';
+import { cargoBinary } from './cargo.ts';
+import { buildHost } from './host.ts';
 
 const root = join(import.meta.dir, '..');
 const dest = join(root, 'target/app');
-const host = join(root, '../mirin/crates/mirin-metal');
 
-async function release(cwd: string, binary: string) {
-  // Ask Cargo where it wrote this exact build, including a custom target directory.
-  const output =
-    await $`cargo build --release --locked --bin ${binary} --message-format=json-render-diagnostics`
-      .cwd(cwd)
-      .quiet()
-      .nothrow();
-  process.stderr.write(output.stderr);
-  if (output.exitCode !== 0) throw new Error(`Cannot build ${binary}`);
-  for (const line of output.stdout.toString().trim().split('\n')) {
-    const artifact = JSON.parse(line);
-    if (
-      artifact?.reason === 'compiler-artifact' &&
-      artifact.target?.name === binary &&
-      typeof artifact.executable === 'string'
-    )
-      return artifact.executable as string;
-  }
-  throw new Error(`No executable produced for ${binary}`);
-}
-
-const engine = await release(root, 'latty-engine');
-const renderer = await release(host, 'mirin-metal-host');
+const engine = await cargoBinary(root, 'latty-engine');
+const renderer = await buildHost();
 await mkdir(dest, { recursive: true });
 const staging = await mkdtemp(join(dest, '.build-'));
 try {

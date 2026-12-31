@@ -18,10 +18,9 @@ from each build in separate folders. Set `BEFORE_APP` to the earlier
 compiled Latty folder, `BEFORE_HOST` to the starting Mirin executable
 and `BEFORE_ENGINE` to the starting engine. Use absolute paths. Set
 `APPS` to the parent of the four comparison app bundles.
-Use the Dashi checkout specified in [the branch file](../../.dashi-branch)
-(`release/0.10.0`, with `packages/dashi-ui` at Git tree `f0bcfe96d837`).
-Bun copies this local dependency on install. Prepare the matching
-sibling sources separately if you use other revisions for development.
+These revisions take their packages from checkouts beside Latty. Use Dashi's
+`release/0.10.0` with `packages/dashi-ui` at Git tree `f0bcfe96d837`. Bun
+copies this local dependency on install.
 Compile each driver at the exact revision in the build table. Adding
 benchmark files to the source tree changed the Bun 1.5.0 build ID even
 with identical production sources. In clean snapshots on this Mac the

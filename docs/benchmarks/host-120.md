@@ -147,7 +147,7 @@ varied even for the same starting binary. Compare within each trial.
 The difference between the two trials includes scheduling and machine
 conditions as well as code changes.
 
-The [headless replay](../../../mirin/docs/metal/engine.md#from-a-patch-to-a-new-scene)
+The [headless replay](https://github.com/Netko-Labs/mirin/blob/main/docs/metal/engine.md#from-a-patch-to-a-new-scene)
 isolates the code change further. On this Mac it measured 1.154, 0.686
 and 0.616 ms for a patch to reach a complete scene on the three builds.
 The intermediate and compact hosts share the same decoder. Most of the

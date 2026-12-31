@@ -19,47 +19,59 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: latty
     steps:
-      - uses: actions/checkout@v4
-        with:
-          path: latty
-      # The app's packages come from checkouts beside this one (package.json's `file:`).
-      - id: siblings
-        run: |
-          echo "mirin=$(cat .mirin-branch)" >> "$GITHUB_OUTPUT"
-          echo "dashi=$(cat .dashi-branch)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          repository: Netko-Labs/mirin
-          ref: ${{ steps.siblings.outputs.mirin }}
-          path: mirin
-      - uses: actions/checkout@v4
-        with:
-          repository: Netko-Labs/dashiOS
-          ref: ${{ steps.siblings.outputs.dashi }}
-          path: dashiOS
-          sparse-checkout: packages/ui
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.5.0
       - name: Install zsh for the shell tests
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y zsh
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: latty/.deps/libghostty-vt
-          key: libghostty-${{ matrix.os }}-${{ hashFiles('latty/libghostty.json', 'latty/scripts/libghostty.ts') }}
-      - run: rustup toolchain install stable --component clippy,rustfmt && rustup default stable
+          path: .deps/libghostty-vt
+          key: libghostty-${{ matrix.os }}-${{ hashFiles('libghostty.json', 'scripts/libghostty.ts') }}
+      - run: rustup toolchain install
       - run: bun install --frozen-lockfile
       - run: bun run libghostty
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: latty/.deps/bench-data
-          key: bench-data-${{ hashFiles('latty/bench-data.json') }}
+          path: .deps/bench-data
+          key: bench-data-${{ hashFiles('bench-data.json') }}
       - run: bun run bench-data
         env:
           GH_TOKEN: ${{ github.token }}
       - run: bun run check
+
+  # The whole app from this clone alone: npm packages, the pinned host and the compiled driver.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - name: Install Mirin's build dependencies
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libfontconfig-dev libfreetype-dev libwayland-dev libxcb1-dev
+          libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .deps/libghostty-vt
+          key: libghostty-${{ matrix.os }}-${{ hashFiles('libghostty.json', 'scripts/libghostty.ts') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .deps/metal-host
+          key: metal-host-${{ matrix.os }}-${{ hashFiles('mirin.json', 'scripts/host.ts') }}
+      - run: rustup toolchain install
+      - run: bun install --frozen-lockfile
+      - run: bun run libghostty
+      - run: bun run build:app
+      - run: ls -l target/app && test -x target/app/latty -a -x target/app/latty-engine -a -x target/app/mirin-metal-host
