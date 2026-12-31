@@ -11,7 +11,7 @@ import { hostAppearance } from './lib/appearance.ts';
 import { MenuHostContext } from './menus.ts';
 import type { AppOptions, AppWindow } from './types.ts';
 
-/** `--host PATH`, else a path among the arguments, else `LATTY_METAL_HOST`, else the bundled or sibling host. */
+/** `--host PATH`, else a path among the arguments, else `LATTY_METAL_HOST`, else the bundled or pinned host. */
 export function hostBinary(
   argv: readonly string[] = Bun.argv.slice(2),
   env: Record<string, string | undefined> = process.env,
@@ -26,7 +26,9 @@ export function runApp(
   content: (window: AppWindow) => ReactElement,
 ): AppWindow {
   if (!existsSync(options.host)) {
-    console.error(`${options.title}: no Metal host at ${options.host}; set LATTY_METAL_HOST`);
+    console.error(
+      `${options.title}: no Metal host at ${options.host}; run \`bun run host\` or set LATTY_METAL_HOST`,
+    );
     process.exit(1);
   }
   const host = spawnNativeHost(options.host, {

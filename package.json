@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "libghostty": "bun scripts/libghostty.ts",
+    "host": "bun scripts/host.ts",
     "bench-data": "bun scripts/bench-data.ts",
     "bindings": "scripts/regen-bindings",
     "build:app": "bun scripts/build-app.ts",
@@ -15,8 +16,8 @@
     "start": "NODE_ENV=production bun app/main.tsx"
   },
   "dependencies": {
-    "@dashios/ui": "file:../dashiOS/packages/ui",
-    "@mirinjs/metal": "file:../mirin/packages/metal",
+    "@dashios/ui": "0.10.1-next.5",
+    "@mirinjs/metal": "0.1.0-alpha.12",
     "react": "^19.2.0"
   },
   "devDependencies": {
@@ -27,7 +28,7 @@
   },
   "packageManager": "bun@1.5.0",
   "overrides": {
-    "@mirinjs/metal": "file:../mirin/packages/metal",
-    "@mirinjs/metal-ui": "file:../mirin/packages/metal-ui"
+    "@mirinjs/metal": "0.1.0-alpha.12",
+    "@mirinjs/metal-ui": "0.2.0-alpha.12"
   }
 }

@@ -121,7 +121,7 @@ one core, and total resident memory in MiB. Each build contributes six samples p
   allow 0.2 ms for its tail so it does not spend an entire frame on the first part.
   An idle key that leaves the screen alone leaves room for the shell’s reply. A vectorized
   search identifies possible ends of shell integration commands, including split terminators.
-- [Mirin and Sumi](../../mirin/docs/metal/engine.md#presenting-a-changed-window-on-macos)
+- [Mirin and Sumi](https://github.com/Netko-Labs/mirin/blob/main/docs/metal/engine.md#presenting-a-changed-window-on-macos)
   wake dirty windows on the main queue and acquire a Metal drawable when there is a frame
   to present. A fixed-cell Menlo grid can reuse glyph positions even when its values change.
   Sumi also reuses the rounded clip while bounds and scale stay the same within a
@@ -248,7 +248,7 @@ building the current ones. Use absolute paths for `BASE_ENGINE` and `BASE_HOST`.
 bun install --frozen-lockfile
 bun run libghostty
 cargo build --release --locked --bin latty-engine --example terminal_probe
-(cd ../mirin/crates/mirin-metal && cargo build --release --locked --bin mirin-metal-host)
+bun run host
 cargo test --locked --example terminal_probe
 ```
 

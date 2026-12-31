@@ -107,7 +107,7 @@ export function binary(name: Program, apps: string) {
     const host =
       (before ? process.env.LATTY_BASE_HOST : null) ??
       process.env.LATTY_METAL_HOST ??
-      fallback('../mirin/crates/mirin-metal/target/release/mirin-metal-host');
+      fallback('.deps/metal-host/mirin-metal-host');
     const entry =
       before && process.env.LATTY_BASE_APP
         ? resolve(process.env.LATTY_BASE_APP)

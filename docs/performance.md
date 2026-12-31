@@ -4,7 +4,7 @@ For end-to-end typing, redraws, throughput and memory across several terminals, 
 [desktop comparison](terminals.html) and [its protocol](terminals.md). The replay isolates
 individual stages of that path.
 
-The [interactive study](../../mirin/docs/metal/latty.html) in the sibling Mirin checkout has
+The [interactive study](https://github.com/Netko-Labs/mirin/blob/main/docs/metal/latty.html) in Mirin has
 the terminal mockups and the measurements below. These workloads exercise parts of a single
 terminal window. CPU time to build a frame excludes the compositor and display.
 

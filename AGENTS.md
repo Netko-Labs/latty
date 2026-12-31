@@ -26,9 +26,12 @@ A terminal for macOS and Linux, and Dashi's Terminal. Read `README.md` for how t
 - `bun run libghostty [--target ARCH-OS]`: build the pinned library into `.deps/`
 - `bun run bench-data`: fetch the raw benchmark trials into `docs/benchmarks/`; the report tests read
   them. Never commit an `.ndjson`: put new trials in a new release (`docs/benchmarks/README.md`)
-- `bun start`: the app, from this checkout (needs `cargo build --release` here and mirin's host)
+- `bun start`: the app, from this checkout (needs `cargo build --release` and `bun run host`)
 - `bun run check`: typecheck, Biome, rustfmt, clippy, tests
-- `bun install` again after `../mirin` or `../dashiOS` change: their packages are copied
+- `bun run host`: build Mirin's native host into `.deps/` from the commit in `mirin.json`
+- To move to a new Mirin: set `@mirinjs/metal` (dependency and override) and `@mirinjs/metal-ui` in
+  `package.json`, `mirin.json`'s commit to one with that Metal version, then `bun install` and
+  `bun run host`. Try an unpublished host with `LATTY_METAL_HOST`
 - To move to a new libghostty-vt: edit `libghostty.json` (version and checksums from its
   `SHA256SUMS`), `bun run libghostty`, `bun run bindings` (needs `bindgen`), then read the diff
 

@@ -21,12 +21,12 @@ flowchart LR
 
 The app never sees libghostty, only [the protocol](docs/protocol.md), so the engine under it can change.
 
-Each session owns a small [Mirin store](../mirin/docs/metal/store.html). Cursor, geometry and
+Each session owns a small [Mirin store](https://github.com/Netko-Labs/mirin/blob/main/docs/metal/store.html). Cursor, geometry and
 line updates are independent. Hidden tabs keep the shell and activity live while
 suspending screen frames. On hosts with `textGrid`, rows that repeatedly change together
 share a grid of up to eight lines. Independent edits keep their own grids. Older hosts
 get individual styled views. See the [replay instructions](docs/performance.md) and
-[interactive study](../mirin/docs/metal/latty.html) in the sibling Mirin checkout.
+[interactive study](https://github.com/Netko-Labs/mirin/blob/main/docs/metal/latty.html) in Mirin.
 
 The [latency report](docs/benchmarks/latency.md) follows a keystroke through the
 PTY, React and Sumi to the compositor. [Compare deadlines](docs/benchmarks/latency.html)
@@ -45,19 +45,20 @@ updates appeared, how far apart they were and how long the writes took to appear
 
 ## Build
 
-The checkout uses Bun 1.5.0 and Rust. Zig is fetched, pinned, into `.deps/`. The app draws through
+You need Bun 1.5.0 and rustup, which picks up the pinned Rust version by itself. Zig is fetched,
+pinned, into `.deps/`. The app draws through
 [mirin](https://github.com/Netko-Labs/mirin) with [Dashi](https://github.com/Netko-Labs/dashiOS)'s
-components, both from checkouts beside this one (`../mirin` on `.mirin-branch`, `../dashiOS` on
-`.dashi-branch`). This version needs a Mirin checkout that exports
-`@mirinjs/metal/store`. Run `bun install` to refresh the local package copies after either
-checkout changes.
+components, both from npm. Mirin's native host is not on npm: `bun run host` builds it from the
+commit in `mirin.json`, which has to match the Metal version in `package.json`. Building the host
+on Linux needs [Mirin's system packages](https://github.com/Netko-Labs/mirin/blob/main/packages/docs/content/docs/quickstart.mdx).
+On macOS it needs Xcode with its Metal Toolchain.
 
 ```sh
 bun install
 bun run libghostty    # once, about 2 min plus a 60 MB download
 bun run bench-data    # once, 45 MB: the raw trials the report tests read (needs gh, signed in)
 cargo build --release
-(cd ../mirin/crates/mirin-metal && cargo build --release --bin mirin-metal-host)
+bun run host          # once per Mirin version, about a minute
 bun start
 bun run check
 ```
