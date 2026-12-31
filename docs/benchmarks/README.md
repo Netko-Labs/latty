@@ -23,8 +23,19 @@ The Latty commits these pages name come from before the trials left the history.
 They are in the first release's `latty-original-history.bundle`:
 
 ```sh
-gh release download bench-data-2026-12-21 --pattern '*.bundle'
+curl -LO https://github.com/Netko-Labs/latty/releases/download/bench-data-2026-12-21/latty-original-history.bundle
 git fetch latty-original-history.bundle feat/app:original-history
+```
+
+## Scrolling and dragging during 120 Hz output
+
+`stream-timing-2026-12-30.ndjson` holds 12 pairs of launches from before and after
+[Mirin #155](https://github.com/Netko-Labs/mirin/pull/155), with the window left alone,
+scrolled and dragged. [Mirin’s latency study](https://github.com/Netko-Labs/mirin/blob/main/docs/metal/latty-latency.md#smoothness-and-cpu)
+has the results. Print the numbers again with
+
+```sh
+bun scripts/bench/terminals/stream-timing.ts docs/benchmarks/stream-timing-2026-12-30.ndjson
 ```
 
 ## [Latency from the PTY to the compositor](latency.md) · [Compare five terminals](latency.html)

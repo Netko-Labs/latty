@@ -39,8 +39,6 @@ jobs:
           path: .deps/bench-data
           key: bench-data-${{ hashFiles('bench-data.json') }}
       - run: bun run bench-data
-        env:
-          GH_TOKEN: ${{ github.token }}
       - run: bun run check
 
   # The whole app from this clone alone: npm packages, the engine and the compiled driver.
