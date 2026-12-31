@@ -11,6 +11,9 @@ import { cargoBinary } from './cargo.ts';
 const DEPS = join(import.meta.dir, '../.deps');
 const SOURCE = join(DEPS, 'src/mirin');
 export const HOST = join(DEPS, 'metal-host/mirin-metal-host');
+const METAL = dependencies['@mirinjs/metal'];
+/** What the built host came from. A new Metal version checks the pin again. */
+const BUILD = `${pin.commit} ${METAL}`;
 
 async function fetchSource(): Promise<void> {
   if (!/^[0-9a-f]{40}$/.test(pin.commit)) throw new Error('mirin.json needs a full commit hash');
@@ -24,27 +27,25 @@ async function fetchSource(): Promise<void> {
 
 /** The host's path, built first unless the pinned commit's is already there. */
 export async function buildHost(): Promise<string> {
-  const stamp = join(dirname(HOST), 'COMMIT');
+  const stamp = join(dirname(HOST), 'BUILD');
   const built = await Bun.file(stamp)
     .text()
     .catch(() => '');
-  if (built === pin.commit && (await Bun.file(HOST).exists())) {
+  if (built === BUILD && (await Bun.file(HOST).exists())) {
     console.log(`Mirin's host at ${pin.commit.slice(0, 8)} is built`);
     return HOST;
   }
   await fetchSource();
   const { version } = await Bun.file(join(SOURCE, 'packages/metal/package.json')).json();
-  if (version !== dependencies['@mirinjs/metal'])
-    throw new Error(
-      `mirin.json is at Metal ${version}, package.json at ${dependencies['@mirinjs/metal']}`,
-    );
+  if (version !== METAL)
+    throw new Error(`mirin.json is at Metal ${version}, package.json at ${METAL}`);
   const binary = await cargoBinary(join(SOURCE, 'crates/mirin-metal'), 'mirin-metal-host');
   await mkdir(dirname(HOST), { recursive: true });
   await rm(stamp, { force: true });
   // Replace the file rather than writing through a running host.
   await copyFile(binary, `${HOST}.new`);
   await rename(`${HOST}.new`, HOST);
-  await Bun.write(stamp, pin.commit);
+  await Bun.write(stamp, BUILD);
   return HOST;
 }
 
