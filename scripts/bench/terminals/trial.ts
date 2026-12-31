@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { INPUTS, inputPlan } from './input-timing.ts';
 import { scheduledFrames } from './markers.ts';
 import { cost, guiPid, sample } from './processes.ts';
 import { type Binary, launch, ROOT } from './programs.ts';
@@ -49,15 +50,16 @@ export async function trial(target: Binary, settings: Options) {
   const recovery = settings.mode === 'recovery';
   const both = settings.mode.includes('busy-both');
   const visual = ['keys', 'busy', ...(both ? ['busy120'] : []), 'rows', 'screen', 'fast'];
+  const input = inputPlan(settings.mode);
   const phases = recovery
     ? recoveryPhases()
-    : [
+    : (input ?? [
         ...(settings.mode.includes('parser') ? parser : []),
         ...(settings.mode.includes('steady')
           ? ['warm', 'steady', ...(settings.mode.includes('load120') ? ['load120', 'rest'] : [])]
           : []),
         ...(settings.mode.includes('visual') ? visual : []),
-      ];
+      ]);
   let observer: Bun.Subprocess | undefined;
   let app: Bun.Subprocess | undefined;
   const waitFor = async (name: string, limit = 18000) => {
@@ -97,8 +99,8 @@ export async function trial(target: Binary, settings: Options) {
       !Number.isSafeInteger(wall) ||
       wall < started ||
       wall > Date.now() + 20 ||
-      count !== (quick ? 6 : 30) ||
-      frames !== scheduledFrames(settings.mode) ||
+      count !== (input ? INPUTS : quick ? 6 : 30) ||
+      frames !== (input ? 0 : scheduledFrames(settings.mode)) ||
       JSON.stringify(phases) !== JSON.stringify(announced)
     )
       throw new Error('Invalid workload configuration');
@@ -130,10 +132,11 @@ export async function trial(target: Binary, settings: Options) {
     );
     const cases: Record<string, unknown> = {};
     for (const name of phases) {
-      if (name === 'keys') {
+      if (name === 'keys' || (input && !observer)) {
         if (!settings.observer) throw new Error('Missing macOS window observer');
         const args = [settings.observer, String(gui), String(count), dir, String(frames)];
         if (both) args.push('--both');
+        if (input) args.push('--input', input.join(','));
         observer = Bun.spawn(args, {
           stdin: 'ignore',
           stdout: 'ignore',

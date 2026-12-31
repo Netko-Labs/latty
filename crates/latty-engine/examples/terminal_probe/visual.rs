@@ -13,7 +13,7 @@ use super::{
 };
 
 #[cfg(target_os = "macos")]
-fn ticks() -> u64 {
+pub(super) fn ticks() -> u64 {
     // SAFETY: reading the machine's absolute clock takes no arguments.
     #[allow(deprecated)]
     unsafe {
@@ -22,7 +22,7 @@ fn ticks() -> u64 {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn ticks() -> u64 {
+pub(super) fn ticks() -> u64 {
     0
 }
 
@@ -34,7 +34,7 @@ pub(super) struct Marker {
 
 // Use absolute deadlines so delays in one update do not shift the rest
 // of the stream.
-fn next(start: Instant, frame: usize, hz: u64) -> Instant {
+pub(super) fn next(start: Instant, frame: usize, hz: u64) -> Instant {
     start + Duration::from_nanos(frame as u64 * 1_000_000_000 / hz)
 }
 
@@ -76,7 +76,7 @@ impl Marker {
         }
     }
 
-    fn encode(&self, id: u16, cols: usize, row: usize) -> String {
+    pub(super) fn encode(&self, id: u16, cols: usize, row: usize) -> String {
         let bands = self.bits + 2;
         let band = " ".repeat(cols / (bands + 2));
         let x = (cols - bands * band.len()) / 2 + 1;

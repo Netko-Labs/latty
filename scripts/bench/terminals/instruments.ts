@@ -4,6 +4,7 @@ import { ROOT } from './programs.ts';
 
 export const counterSource = join(import.meta.dir, 'usage.c');
 export const observerSource = join(import.meta.dir, 'observe.swift');
+export const inputSource = join(import.meta.dir, 'input.swift');
 
 export function buildMeter() {
   const meter = join(ROOT, 'target/release/latty-process-usage');
@@ -26,6 +27,7 @@ export function buildObserver() {
       '-target',
       `${arch() === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos14.0`,
       observerSource,
+      inputSource,
       '-o',
       observer,
     ],
